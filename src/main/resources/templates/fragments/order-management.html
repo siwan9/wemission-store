@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="pos-admin-panels" th:fragment="panels"
+     th:attr="data-refresh-url=@{/sessions/{id}/management/fragment(id=${businessSession.id})}">
+    <dialog class="pos-admin-dialog" data-admin-dialog="categories" aria-labelledby="pos-category-title">
+        <header class="pos-admin-heading">
+            <h2 id="pos-category-title">카테고리 추가 · 편집</h2>
+            <button type="button" class="pos-admin-close" aria-label="닫기">×</button>
+        </header>
+        <p class="pos-admin-message" role="alert" hidden></p>
+        <form class="pos-admin-create" data-pos-admin-form th:action="@{/menus/categories}" method="post">
+            <input type="hidden" name="campId" th:value="${camp.id}">
+            <label>새 카테고리 이름 <input name="name" maxlength="60" placeholder="예: 음료" required></label>
+            <button type="submit">추가</button>
+        </form>
+        <div class="pos-admin-list">
+            <div class="pos-admin-row" th:each="category : ${categories}">
+                <form data-pos-admin-form th:action="@{/menus/categories/{id}(id=${category.id})}" method="post">
+                    <input type="hidden" name="campId" th:value="${camp.id}">
+                    <input name="name" th:value="${category.name}" aria-label="카테고리 이름" maxlength="60" required>
+                    <button type="submit" class="secondary">저장</button>
+                </form>
+                <form data-pos-admin-form th:action="@{/menus/categories/{id}/delete(id=${category.id})}"
+                      method="post" onsubmit="return confirm('카테고리와 포함된 모든 메뉴를 삭제할까요?')">
+                    <input type="hidden" name="campId" th:value="${camp.id}">
+                    <button type="submit" class="pos-admin-delete">삭제</button>
+                </form>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog class="pos-admin-dialog pos-product-dialog" data-admin-dialog="product" aria-labelledby="pos-product-title">
+        <header class="pos-admin-heading">
+            <h2 id="pos-product-title">상품 추가 · 편집</h2>
+            <button type="button" class="pos-admin-close" aria-label="닫기">×</button>
+        </header>
+        <p class="pos-admin-message" role="alert" hidden></p>
+        <label class="pos-admin-category-picker">카테고리
+            <select class="pos-product-category-select">
+                <option th:each="category : ${categories}" th:value="${category.id}"
+                        th:text="${category.name}">음료</option>
+            </select>
+        </label>
+        <p th:if="${#lists.isEmpty(categories)}">카테고리를 먼저 추가해주세요.</p>
+        <form class="pos-admin-create pos-product-create" data-pos-admin-form
+              th:if="${!#lists.isEmpty(categories)}" th:action="@{/menus}" method="post">
+            <input type="hidden" name="campId" th:value="${camp.id}">
+            <input type="hidden" name="categoryId" class="pos-product-create-category">
+            <label>상품 이름 <input name="name" maxlength="80" placeholder="예: 컵라면" required></label>
+            <label>가격 (원) <input type="number" name="price" min="0" max="2147483647"
+                                      placeholder="예: 2500" required></label>
+            <button type="submit">상품 추가</button>
+        </form>
+        <section class="pos-product-group" th:each="group : ${managedMenuGroups}"
+                 th:attr="data-category-id=${group.category.id}">
+            <div class="pos-admin-subheading">
+                <strong th:text="${group.category.name}">음료</strong>
+                <span>손잡이를 잡고 위아래로 옮기세요.</span>
+            </div>
+            <form class="pos-reorder-form" data-pos-admin-form
+                  th:action="@{/menus/categories/{id}/menus/reorder(id=${group.category.id})}" method="post">
+                <input type="hidden" name="campId" th:value="${camp.id}">
+            </form>
+            <div class="pos-admin-list" data-admin-reorder-list="menus">
+                <div class="pos-admin-row pos-product-row" th:each="menu : ${group.menus}"
+                     th:attr="data-menu-id=${menu.id}">
+                    <button type="button" class="pos-product-grip"
+                            th:attr="aria-label=${menu.name + ' 순서 이동. 드래그하거나 방향키로 이동'}">⠿</button>
+                    <form data-pos-admin-form th:action="@{/menus/{id}(id=${menu.id})}" method="post">
+                        <input type="hidden" name="campId" th:value="${camp.id}">
+                        <input name="name" th:value="${menu.name}" aria-label="상품 이름" maxlength="80" required>
+                        <input type="number" name="price" th:value="${menu.price}" aria-label="가격 (원)"
+                               min="0" max="2147483647" required>
+                        <select name="categoryId" aria-label="상품 카테고리" required>
+                            <option th:each="category : ${categories}" th:value="${category.id}"
+                                    th:text="${category.name}" th:selected="${category.id == menu.categoryId}">음료</option>
+                        </select>
+                        <button type="submit" class="secondary">저장</button>
+                    </form>
+                    <form data-pos-admin-form th:action="@{/menus/{id}/camp(id=${menu.id})}" method="post">
+                        <input type="hidden" name="campId" th:value="${camp.id}">
+                        <input type="hidden" name="selected" th:value="${!menu.selected}">
+                        <button type="submit" class="secondary"
+                                th:text="${menu.selected} ? '사용 중' : '미사용'">사용 중</button>
+                    </form>
+                    <form data-pos-admin-form th:action="@{/menus/{id}/delete(id=${menu.id})}" method="post"
+                          onsubmit="return confirm('이 상품을 모든 캠프에서 삭제할까요? 과거 주문 기록은 유지됩니다.')">
+                        <input type="hidden" name="campId" th:value="${camp.id}">
+                        <button type="submit" class="pos-admin-delete">삭제</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </dialog>
+
+    <dialog class="pos-admin-dialog" data-admin-dialog="options" aria-labelledby="pos-options-title">
+        <header class="pos-admin-heading">
+            <h2 id="pos-options-title">옵션 추가 · 편집</h2>
+            <button type="button" class="pos-admin-close" aria-label="닫기">×</button>
+        </header>
+        <p class="pos-admin-message" role="alert" hidden></p>
+        <form class="pos-admin-create" data-pos-admin-form th:action="@{/menus/options}" method="post">
+            <input type="hidden" name="campId" th:value="${camp.id}">
+            <label>옵션 이름 <input name="name" maxlength="50" placeholder="예: 샷 추가" required></label>
+            <label>추가 금액 (원) <input type="number" name="additionalPrice" min="0" max="2147483647"
+                                       placeholder="예: 500" required></label>
+            <button type="submit">옵션 추가</button>
+        </form>
+        <div class="pos-admin-list">
+            <div class="pos-admin-row" th:each="option : ${sharedOptions}">
+                <form data-pos-admin-form th:action="@{/menus/options/{id}(id=${option.id})}" method="post">
+                    <input type="hidden" name="campId" th:value="${camp.id}">
+                    <input name="name" th:value="${option.name}" aria-label="옵션 이름" maxlength="50" required>
+                    <input type="number" name="additionalPrice" th:value="${option.additionalPrice}"
+                           aria-label="추가 금액 (원)" min="0" max="2147483647" required>
+                    <button type="submit" class="secondary">저장</button>
+                </form>
+                <form data-pos-admin-form th:action="@{/menus/options/{id}/delete(id=${option.id})}" method="post"
+                      onsubmit="return confirm('이 옵션을 삭제할까요? 기존 주문 기록은 유지됩니다.')">
+                    <input type="hidden" name="campId" th:value="${camp.id}">
+                    <button type="submit" class="pos-admin-delete">삭제</button>
+                </form>
+            </div>
+        </div>
+    </dialog>
+</div>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>매점 운영 | 위미션 매점</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/workspace.js" defer></script>
+</head>
+<body class="workspace-body">
+<div class="workspace-shell" th:attr="data-selected-tab=${selectedTab}">
+    <header class="workspace-topbar">
+        <button type="button" class="workspace-menu-trigger" aria-label="운영 메뉴 닫기"
+                aria-controls="workspace-sidebar" aria-expanded="true">
+            <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+        </button>
+        <strong class="workspace-topbar-brand">
+            <span class="workspace-brand-full">WEMISSION · 매점</span>
+            <span class="workspace-brand-short">매점</span>
+        </strong>
+        <div class="workspace-topbar-meta">
+            <span class="workspace-topbar-label">STORE POS</span>
+            <time class="workspace-clock" aria-label="현재 날짜와 시간">
+                <span class="workspace-clock-date"></span>
+                <span class="workspace-clock-time"></span>
+            </time>
+        </div>
+    </header>
+    <button type="button" class="workspace-sidebar-backdrop" aria-label="운영 메뉴 닫기"></button>
+    <aside class="workspace-sidebar" id="workspace-sidebar" aria-label="운영 메뉴">
+        <div class="workspace-sidebar-title">
+            <span>WEMISSION STORE</span>
+            <strong>매점 운영</strong>
+        </div>
+        <nav class="workspace-links" aria-label="화면 선택">
+            <p>판매</p>
+            <a href="/workspace?tab=order" data-tab="order" data-frame-src="/workspace/order"
+               th:classappend="${selectedTab == 'order'} ? ' is-current' : ''">주문 받기</a>
+            <a href="/workspace?tab=camps" data-tab="camps" data-frame-src="/camps"
+               th:classappend="${selectedTab == 'camps'} ? ' is-current' : ''">캠프 · 영업 관리</a>
+            <a href="/workspace?tab=sales" data-tab="sales" data-frame-src="/workspace/sales"
+               th:classappend="${selectedTab == 'sales'} ? ' is-current' : ''">매출 확인</a>
+            <p>현장 화면</p>
+            <a href="/workspace?tab=kitchen" data-tab="kitchen" data-frame-src="/kitchen"
+               th:classappend="${selectedTab == 'kitchen'} ? ' is-current' : ''">조리 화면</a>
+            <a href="/workspace?tab=display" data-tab="display" data-frame-src="/display"
+               th:classappend="${selectedTab == 'display'} ? ' is-current' : ''">번호 안내</a>
+        </nav>
+        <form class="workspace-logout" th:action="@{/logout}" method="post">
+            <button type="submit">로그아웃</button>
+        </form>
+    </aside>
+    <section class="workspace-stage" aria-label="선택한 운영 화면">
+        <iframe id="workspace-view" title="선택한 운영 화면" th:src="${initialView}" loading="eager"></iframe>
+    </section>
+</div>
+</body>
+</html>

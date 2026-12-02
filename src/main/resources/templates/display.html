@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>주문 번호 안내 | 위미션 매점</title>
+    <script src="/workspace-embed.js"></script>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/display.js" defer></script>
+</head>
+<body class="display-page">
+<main class="display-main">
+    <nav th:replace="~{fragments/navigation :: topbar}"></nav>
+    <p class="eyebrow">ORDER STATUS</p>
+    <h1>주문 번호 안내</h1>
+    <p class="display-session" id="display-session"
+       th:text="${display.sessionLabel.isEmpty() ? '진행 중인 영업이 없습니다.' : display.sessionLabel}">
+        1일차 영업
+    </p>
+    <p class="display-sync" id="display-sync" role="status">주문 상태를 자동으로 갱신합니다.</p>
+    <div class="display-columns">
+        <section class="display-panel">
+            <h2>준비 중</h2>
+            <div class="display-numbers" id="display-cooking" aria-live="polite">
+                <div class="display-number" th:each="number : ${display.cooking}"
+                     th:attr="data-number=${number}">
+                    <span th:text="${number}">101</span>
+                </div>
+            </div>
+        </section>
+        <section class="display-panel ready">
+            <h2>찾아가세요</h2>
+            <div class="display-numbers" id="display-completed" aria-live="polite">
+                <div class="display-number" th:each="number : ${display.completed}"
+                     th:attr="data-number=${number}">
+                    <span th:text="${number}">100</span>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

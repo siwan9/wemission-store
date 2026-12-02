@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>매점 입장 | 위미션 캠프</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page">
+<main class="login">
+    <header class="brand-lockup" aria-label="위미션 캠프 매점">
+        <span class="brand-mark" aria-hidden="true">W</span>
+        <span class="brand-name">WEMISSION <span>CAMP STORE</span></span>
+    </header>
+
+    <section class="login-card" aria-labelledby="login-title">
+        <p class="eyebrow">STAFF ACCESS</p>
+        <h1 id="login-title">반가워요.<br>매점을 열어볼까요?</h1>
+        <p class="login-intro">점원 공통 PIN을 입력하고 시작하세요.</p>
+
+        <p class="login-error" th:if="${param.error}" role="alert">
+            PIN을 다시 확인해주세요.
+        </p>
+
+        <form class="login-form" th:action="@{/login}" method="post">
+            <input type="hidden" name="username" value="staff">
+            <label for="staff-pin">공통 PIN</label>
+            <input id="staff-pin" name="password" type="password" inputmode="numeric"
+                   pattern="[0-9]{6,12}" minlength="6" maxlength="12" required
+                   autocomplete="current-password" placeholder="숫자 6~12자리">
+            <button type="submit">매점 들어가기 <span aria-hidden="true">→</span></button>
+        </form>
+
+        <p class="login-note">결제는 매장에서 별도로 진행해주세요.</p>
+    </section>
+
+</main>
+</body>
+</html>
