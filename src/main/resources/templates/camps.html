@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>영업 선택 | 위미션 매점</title>
+    <script src="/workspace-embed.js"></script>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="selection-main">
+    <nav th:replace="~{fragments/navigation :: topbar}"></nav>
+    <header class="pages-heading">
+        <div>
+            <p class="eyebrow">CAMP OPERATIONS</p>
+            <h1>캠프·영업 관리</h1>
+            <p>캠프를 펼치면 차수별 영업 상태를 한눈에 확인할 수 있습니다.</p>
+        </div>
+    </header>
+    <p class="selection-alert" role="alert" th:if="${message}" th:text="${message}"></p>
+    <div class="active-session-notice" th:if="${activeSessionId != null}">
+        <span>진행 중인 영업을 마감하면 다른 영업을 시작할 수 있습니다.</span>
+        <a th:href="@{/sessions/{id}/orders(id=${activeSessionId})}">진행 중인 영업 보기 →</a>
+    </div>
+
+    <section class="setup-card camp-create">
+        <div class="camp-create-heading">
+            <div>
+                <p class="eyebrow">NEW CAMP</p>
+                <h2>새 캠프 만들기</h2>
+            </div>
+            <p>연도와 계절만 선택하면 차수와 영업이 자동으로 준비됩니다.</p>
+        </div>
+        <form th:action="@{/camps}" method="post" class="camp-create-form">
+            <label>연도
+                <select name="year" required>
+                    <option th:each="year : ${creationYears}" th:value="${year}" th:text="${year + '년'}"
+                            th:selected="${year == currentYear}">2026년
+                    </option>
+                </select>
+            </label>
+            <label>계절
+                <select name="season" required>
+                    <option value="" disabled selected>계절 선택</option>
+                    <option th:each="season : ${seasons}" th:value="${season.name()}"
+                            th:text="${season.label}">겨울
+                    </option>
+                </select>
+            </label>
+            <button type="submit">캠프 만들기 <span aria-hidden="true">→</span></button>
+        </form>
+        <small>1~3차 캠프와 각 차수의 1~3일차 영업이 함께 생성됩니다.</small>
+    </section>
+
+    <div class="camp-list-heading">
+        <div>
+            <p class="eyebrow">CAMP LIST</p>
+            <h2>캠프 목록</h2>
+        </div>
+        <span th:text="${#lists.size(campGroups) + '개 연도'}">1개 연도</span>
+    </div>
+    <p class="camp-empty" th:if="${#lists.isEmpty(campGroups)}">아직 캠프가 없습니다. 위에서 첫 캠프를 만들어주세요.</p>
+    <section class="camp-year-group" th:each="group : ${campGroups}">
+        <div class="year-heading">
+            <h2 th:text="${group.year == null ? '기타 기록' : group.year + '년'}">2026년</h2>
+            <span th:text="${#lists.size(group.camps) + '개 캠프'}">2개 캠프</span>
+        </div>
+        <details class="camp-overview" th:each="view : ${group.camps}"
+                 th:id="${'camp-' + view.camp.id}">
+            <summary class="camp-toggle">
+                <span class="camp-toggle-title">
+                    <strong th:text="${view.camp.name}">2026년 겨울 캠프</strong>
+                    <small th:text="${#lists.size(view.rounds) + '개 차수 · 각 차수 3일 영업'}">3개 차수 · 각 차수 3일 영업</small>
+                </span>
+                <span class="camp-toggle-side">
+                    <span class="camp-active-label" th:if="${view.active}">영업 중</span>
+                    <span class="camp-chevron" aria-hidden="true"></span>
+                </span>
+            </summary>
+            <div class="camp-overview-content">
+                <header class="overview-heading">
+                    <div>
+                        <h3>차수별 영업</h3>
+                    </div>
+                    <div class="overview-actions">
+                        <form class="delete-form" th:action="@{/camps/{id}/delete(id=${view.camp.id})}" method="post"
+                              onsubmit="return confirm('캠프와 모든 차수, 영업, 주문을 영구 삭제할까요?')">
+                            <button class="icon-button" type="submit" th:aria-label="${view.camp.name + ' 삭제'}"
+                                    title="캠프 삭제">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+                                </svg>
+                            </button>
+                        </form>
+                    </div>
+                </header>
+
+                <div class="round-grid">
+                    <article class="round-overview" th:each="roundView : ${view.rounds}"
+                             th:id="${'round-' + roundView.round.id}">
+                        <header class="round-heading">
+                            <div class="round-title">
+                                <span class="round-kicker"
+                                      th:text="${roundView.round.number == null ? 'ROUND' : 'ROUND ' + roundView.round.number}">ROUND 1</span>
+                                <h3 th:text="${roundView.round.name}">1차 캠프</h3>
+                            </div>
+                            <div class="overview-actions">
+                                <details class="name-editor number-editor" th:if="${roundView.round.number != null}">
+                                    <summary th:aria-label="${roundView.round.name + ' 번호 수정'}" title="차수 번호 수정">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M4 20h4l11-11a2.1 2.1 0 0 0-4-4L4 16v4Z"/>
+                                            <path d="m14 6 4 4"/>
+                                        </svg>
+                                    </summary>
+                                    <form th:action="@{/camps/{campId}/rounds/{roundId}/number(campId=${view.camp.id},roundId=${roundView.round.id})}"
+                                          method="post">
+                                        <label>차수 번호
+                                            <input type="number" name="number" min="1" max="99"
+                                                   th:value="${roundView.round.number}" required>
+                                        </label>
+                                        <button type="submit">번호 저장</button>
+                                    </form>
+                                </details>
+                                <form class="delete-form"
+                                      th:action="@{/camps/{campId}/rounds/{roundId}/delete(campId=${view.camp.id},roundId=${roundView.round.id})}"
+                                      method="post" onsubmit="return confirm('차수와 모든 영업, 주문을 영구 삭제할까요?')">
+                                    <button class="icon-button" type="submit"
+                                            th:aria-label="${roundView.round.name + ' 삭제'}" title="차수 삭제">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+                                        </svg>
+                                    </button>
+                                </form>
+                            </div>
+                        </header>
+                        <div class="business-day-row" th:each="day : ${roundView.days}"
+                             th:classappend="${day.started() and !day.closed()} ? ' is-active' : ''">
+                            <div class="business-day-label">
+                                <strong th:text="${day.dayNumber + '일차'}">1일차</strong>
+                                <small th:if="${day.started()}" th:text="${day.date}"></small>
+                                <small th:if="${!day.started()}">시작 전</small>
+                            </div>
+                            <form th:if="${!day.started()}"
+                                  th:action="@{/sessions/{id}/start(id=${day.id})}"
+                                  method="post">
+                                <button type="submit" class="day-action"
+                                        th:disabled="${activeSessionId != null}"
+                                        th:title="${activeSessionId != null} ? '진행 중인 영업을 마감한 뒤 시작할 수 있습니다' : '영업 시작'">
+                                    영업 시작
+                                </button>
+                            </form>
+                            <div class="day-links" th:if="${day.started()}">
+                                <a class="order-link" th:if="${!day.closed}"
+                                   th:href="@{/sessions/{id}/orders(id=${day.id})}">주문 받기</a>
+                                <a th:href="@{/sessions/{id}/dashboard(id=${day.id})}">매출 보기</a>
+                                <span th:if="${day.closed}" class="status closed">마감</span>
+                            </div>
+                        </div>
+                    </article>
+                    <form class="add-round-card" th:action="@{/camps/{id}/rounds(id=${view.camp.id})}" method="post">
+                        <button type="submit" aria-label="차수 추가">
+                            <span class="add-round-icon" aria-hidden="true">+</span>
+                            <span>차수 추가</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </details>
+    </section>
+</main>
+<script>
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) {
+        const camp = target.closest('.camp-overview');
+        if (camp) camp.open = true;
+    }
+</script>
+</body>
+</html>

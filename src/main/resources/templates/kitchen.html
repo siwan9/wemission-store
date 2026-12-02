@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>조리할 주문 | 위미션 매점</title>
+    <script src="/workspace-embed.js"></script>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/kitchen.js" defer></script>
+</head>
+<body>
+<main>
+    <nav th:replace="~{fragments/navigation :: topbar}"></nav>
+    <p class="eyebrow">KITCHEN DISPLAY</p>
+    <h1>조리할 주문</h1>
+    <p id="kitchen-session"
+       th:text="${currentSession == null ? '진행 중인 영업이 없습니다. 캠프·차수를 선택해 영업을 시작해주세요.' : currentSession.dayNumber + '일차 영업 · ' + currentSession.date}">
+        1일차 영업
+    </p>
+    <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
+    <p class="kitchen-refresh-status" id="kitchen-refresh-status" role="status">주문을 3초마다 자동 갱신합니다.</p>
+
+    <div class="kitchen-tabs" role="navigation" aria-label="주문 상태">
+        <a th:href="@{/kitchen(status='COOKING')}"
+           th:classappend="${status.name() == 'COOKING'} ? ' selected' : ''">조리 중</a>
+        <a th:href="@{/kitchen(status='COMPLETED')}"
+           th:classappend="${status.name() == 'COMPLETED'} ? ' selected' : ''">조리 완료</a>
+        <a th:href="@{/kitchen(status='PICKED_UP')}"
+           th:classappend="${status.name() == 'PICKED_UP'} ? ' selected' : ''">수령 완료</a>
+        <a th:href="@{/kitchen(status='CANCELLED')}"
+           th:classappend="${status.name() == 'CANCELLED'} ? ' selected' : ''">취소</a>
+    </div>
+
+    <div id="kitchen-orders" th:fragment="orderList"
+         th:attr="data-session-id=${currentSession == null ? '' : currentSession.id},data-session-label=${currentSession == null ? '진행 중인 영업이 없습니다. 캠프·차수를 선택해 영업을 시작해주세요.' : currentSession.dayNumber + '일차 영업 · ' + currentSession.date},data-status=${status.name()}">
+        <p class="kitchen-empty" th:classappend="${#lists.isEmpty(orders)} ? '' : ' is-hidden'">이 상태의 주문이 없습니다.</p>
+        <section class="grid kitchen-grid">
+            <article class="kitchen-order-card" th:each="order : ${orders}"
+                     th:classappend="${!#lists.isEmpty(order.revisions)} ? ' is-revised' : ''"
+                     th:attr="data-order-id=${order.id}">
+                <div class="session-heading">
+                    <div class="kitchen-order-title">
+                        <h2 th:text="${'#' + order.orderNumber}">주문 1</h2>
+                        <time class="order-created-at" th:text="${order.createdAt}">14:30</time>
+                    </div>
+                </div>
+                <div th:replace="~{fragments/order-revisions :: history(${order.revisions}, true)}"></div>
+                <ul class="order-items">
+                    <li th:each="item : ${order.items}" th:text="${item.name + ' ' + item.quantity + '개'}"></li>
+                </ul>
+                <div class="kitchen-order-footer">
+                    <p class="kitchen-order-total" th:text="${#numbers.formatInteger(order.total, 1, 'COMMA') + '원'}">1,000원</p>
+                    <div class="kitchen-actions" th:if="${status.name() == 'COOKING'}">
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
+                            <input type="hidden" name="status" value="COMPLETED">
+                            <input type="hidden" name="view" value="COOKING">
+                            <button type="submit">조리 완료</button>
+                        </form>
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post"
+                              onsubmit="return confirm('이 주문을 취소할까요? 취소한 주문은 매출에서 제외됩니다.')">
+                            <input type="hidden" name="status" value="CANCELLED">
+                            <input type="hidden" name="view" value="COOKING">
+                            <button type="submit" class="secondary">주문 취소</button>
+                        </form>
+                    </div>
+                    <div class="kitchen-actions" th:if="${order.status.name() == 'COMPLETED'}">
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
+                            <input type="hidden" name="status" value="PICKED_UP">
+                            <input type="hidden" name="view" value="COMPLETED">
+                            <button type="submit">수령 완료</button>
+                        </form>
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
+                            <input type="hidden" name="status" value="COOKING">
+                            <input type="hidden" name="view" value="COMPLETED">
+                            <button type="submit" class="secondary">조리 중으로 되돌리기</button>
+                        </form>
+                    </div>
+                    <div class="kitchen-actions" th:if="${order.status.name() == 'PICKED_UP'}">
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
+                            <input type="hidden" name="status" value="COMPLETED">
+                            <input type="hidden" name="view" value="PICKED_UP">
+                            <button type="submit" class="secondary">조리 완료로 되돌리기</button>
+                        </form>
+                    </div>
+                    <div class="kitchen-actions" th:if="${order.status.name() == 'CANCELLED'}">
+                        <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
+                            <input type="hidden" name="status" value="COOKING">
+                            <input type="hidden" name="view" value="CANCELLED">
+                            <button type="submit" class="secondary">조리 중으로 되돌리기</button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+        </section>
+    </div>
+</main>
+<script src="/toast.js"></script>
+</body>
+</html>

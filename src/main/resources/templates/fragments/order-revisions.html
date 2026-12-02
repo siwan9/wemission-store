@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<details class="order-revisions" th:fragment="history(revisions, kitchen)" th:if="${!#lists.isEmpty(revisions)}"
+         th:classappend="${kitchen} ? ' kitchen-order-revisions' : ''">
+    <summary th:classappend="${kitchen} ? ' kitchen-revised-badge' : ''"
+             th:text="${kitchen ? '수정된 주문 · ' + #lists.size(revisions) + '회 수정' : '수정 내역 · ' + #lists.size(revisions) + '건'}">
+        수정 내역 · 1건
+    </summary>
+    <div class="order-revision-entry" th:each="revision : ${revisions}">
+        <div class="order-revision-heading">
+            <span th:text="${revision.number + '차 수정'}">1차 수정</span>
+            <time th:text="${revision.revisedAt}">2026.11.29 12:00</time>
+        </div>
+        <ul class="order-revision-changes">
+            <li th:each="change : ${revision.changes}">
+                <span class="order-revision-kind" th:classappend="${change.added} ? ' is-added' : ' is-removed'"
+                      th:text="${change.added} ? '추가' : '삭제'">추가</span>
+                <span class="order-revision-name"
+                      th:text="${change.name + ' · ' + change.quantity + '개'}">생수 · 1개</span>
+                <strong th:unless="${kitchen}" th:classappend="${change.added} ? ' is-added' : ' is-removed'"
+                        th:text="${change.amountText}">+1,000원</strong>
+            </li>
+        </ul>
+        <p class="order-revision-difference" th:unless="${kitchen}"
+           th:classappend="${revision.difference < 0} ? ' is-refund' : ''"
+           th:text="${revision.differenceText}">추가로 받을 금액: 1,000원</p>
+    </div>
+</details>
+</body>
+</html>
