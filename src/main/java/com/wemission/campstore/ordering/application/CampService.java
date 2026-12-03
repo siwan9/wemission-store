@@ -42,6 +42,12 @@ public class CampService {
 	public record Camp(long id, String name, Integer year, Season season) {
 	}
 
+	public record ReceiptAccount(String bank, String accountNumber, String holder) {
+		public boolean complete() {
+			return !bank.isBlank() && !accountNumber.isBlank() && !holder.isBlank();
+		}
+	}
+
 	public record Round(long id, long campId, String name) {
 		public Integer number() {
 			Matcher matcher = ROUND_NAME.matcher(name);
@@ -107,6 +113,40 @@ public class CampService {
 			.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("캠프를 찾을 수 없습니다."));
 	}
 
+	public ReceiptAccount receiptAccount() {
+		return jdbc.queryForObject("select bank, account_number, holder "
+			+ "from store_receipt_account where id = 1",
+			(rs, row) -> new ReceiptAccount(rs.getString("bank"),
+				rs.getString("account_number"), rs.getString("holder")));
+	}
+
+	public void updateReceiptAccount(String bank, String accountNumber, String holder) {
+		bank = validAccountPart(bank, 60);
+		accountNumber = validAccountPart(accountNumber, 80);
+		holder = validAccountPart(holder, 60);
+		if ((!bank.isEmpty() || !accountNumber.isEmpty() || !holder.isEmpty())
+			&& (bank.isEmpty() || accountNumber.isEmpty() || holder.isEmpty()))
+			throw new IllegalArgumentException("은행·계좌번호·예금주를 모두 입력해주세요.");
+		if (jdbc.update("update store_receipt_account set bank = ?, account_number = ?, holder = ? "
+			+ "where id = 1", bank, accountNumber, holder) != 1)
+			throw new IllegalStateException("기본 영수증 계좌 정보를 찾을 수 없습니다.");
+	}
+
+	public String receiptAccountInfo() {
+		ReceiptAccount account = receiptAccount();
+		if (!account.complete())
+			return "";
+		return account.bank() + " " + account.accountNumber()
+			+ " · " + account.holder();
+	}
+
+	private String validAccountPart(String value, int limit) {
+		String text = value == null ? "" : value.trim();
+		if (text.length() > limit)
+			throw new IllegalArgumentException("계좌 정보가 너무 깁니다.");
+		return text;
+	}
+
 	public List<Round> rounds(long campId) {
 		return jdbc.query("select id, camp_id, name from camp_round where camp_id = ? order by id",
 			(rs, row) -> new Round(rs.getLong("id"), rs.getLong("camp_id"), rs.getString("name")), campId);
@@ -153,8 +193,6 @@ public class CampService {
 				Long.class, campId, number + "차 캠프");
 			prepareThreeDays(roundId);
 		}
-		jdbc.update("insert into camp_menu (camp_id, menu_id) "
-			+ "select ?, id from menu where active = true and deleted = false", campId);
 		return campId;
 	}
 
@@ -164,7 +202,6 @@ public class CampService {
 			throw new IllegalArgumentException("캠프를 찾을 수 없습니다.");
 		for (Round round : rounds(id))
 			deleteRound(id, round.id());
-		jdbc.update("delete from camp_menu where camp_id = ?", id);
 		jdbc.update("delete from camp where id = ?", id);
 	}
 
@@ -234,6 +271,8 @@ public class CampService {
 			throw new IllegalArgumentException("이미 마감된 영업입니다.");
 		if (current.started())
 			return sessionId;
+		if (!receiptAccount().complete())
+			throw new IllegalArgumentException("기본 영수증 계좌 정보를 먼저 입력해주세요.");
 		if (latestActiveSessionId() != null)
 			throw new IllegalArgumentException("진행 중인 영업을 먼저 마감해주세요.");
 		try {

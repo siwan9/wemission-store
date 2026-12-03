@@ -12,9 +12,11 @@
     <nav th:replace="~{fragments/navigation :: topbar}"></nav>
     <header class="pages-heading">
         <div>
-            <p class="eyebrow" th:text="${camp.name + ' · ' + round.name}">2026년 겨울 캠프 · 1차 캠프</p>
+            <p class="eyebrow">SALES OVERVIEW</p>
             <h1>매출 확인</h1>
             <p class="sales-session-label">
+                <span th:text="${camp.name + ' · ' + round.name}">2026년 겨울 캠프 · 1차 캠프</span>
+                <span class="sales-session-separator" aria-hidden="true">·</span>
                 <span th:text="${businessSession.dayNumber + '일차 영업'}">1일차 영업</span>
                 <span class="sales-session-separator" aria-hidden="true">·</span>
                 <time th:text="${#temporals.format(businessSession.date, 'yyyy.MM.dd')}">2026.12.01</time>
@@ -23,14 +25,29 @@
         <div class="sales-heading-actions">
             <span class="sales-status" th:classappend="${businessSession.closed} ? ' is-closed' : ' is-open'"
                   th:text="${businessSession.closed} ? '영업 마감' : '영업 중'">영업 중</span>
-            <a class="sales-session-link" href="/camps">다른 영업 보기 <span aria-hidden="true">↗</span></a>
         </div>
     </header>
+
+    <section class="sales-picker" aria-label="매출을 볼 영업 선택">
+        <form action="/sales" method="get">
+            <select id="sales-session-id" name="sessionId" aria-label="매출을 볼 영업 선택"
+                    onchange="this.form.submit()"
+                    th:disabled="${#lists.isEmpty(salesSessions)}">
+                <option value="" disabled th:selected="${count == 0}"
+                        th:text="${#lists.isEmpty(salesSessions)} ? '매출이 있는 영업이 없습니다' : '매출이 있는 영업 선택'">영업 선택</option>
+                <option th:each="salesSession : ${salesSessions}" th:value="${salesSession.id}"
+                        th:text="${salesSession.label()}"
+                        th:selected="${salesSession.id == businessSession.id}">2026년 겨울 캠프 · 1차 · 1일차</option>
+            </select>
+        </form>
+        <a class="sales-export" th:if="${count > 0}"
+           th:href="@{/sessions/{id}/sales.xlsx(id=${businessSession.id})}">엑셀 다운로드</a>
+    </section>
 
     <section class="sales-summary" aria-label="영업 매출 요약">
         <article class="sales-total-card">
             <div class="sales-card-topline">
-                <span>주문 기준 매출</span>
+                <span>수령 완료 매출</span>
                 <span class="sales-card-icon" aria-hidden="true">↗</span>
             </div>
             <p class="sales-total-value" th:text="${#numbers.formatInteger(total, 1, 'COMMA') + '원'}">0원</p>
@@ -38,7 +55,7 @@
                 <span>주문 <strong th:text="${#numbers.formatInteger(count, 1, 'COMMA') + '건'}">0건</strong></span>
                 <span>판매 <strong th:text="${#numbers.formatInteger(quantity, 1, 'COMMA') + '개'}">0개</strong></span>
             </div>
-            <p class="sales-total-note">취소된 주문을 제외한 금액</p>
+            <p class="sales-total-note">수령 완료된 주문만 집계</p>
         </article>
         <article class="sales-payment-card">
             <div class="sales-payment-heading">
@@ -64,8 +81,8 @@
         <div class="sales-section-heading">
             <div>
                 <p class="sales-section-kicker">HOURLY TREND</p>
-                <h2 id="sales-trend-title">시간대별 주문 추이</h2>
-                <p>주문이 접수된 시간을 기준으로 집계합니다.</p>
+                <h2 id="sales-trend-title">시간대별 수령 완료 주문 추이</h2>
+                <p>수령 완료된 주문의 접수 시간을 기준으로 집계합니다.</p>
             </div>
         </div>
         <div class="sales-trend-empty" th:if="${#lists.isEmpty(hours)}">
@@ -130,7 +147,7 @@
         <div class="sales-empty" th:if="${#lists.isEmpty(rows)}">
             <span aria-hidden="true">↗</span>
             <h3>아직 집계할 주문이 없습니다</h3>
-            <p>주문이 접수되면 이곳에 메뉴별 판매 수량과 금액이 표시됩니다.</p>
+            <p>주문이 수령 완료되면 메뉴별 판매 수량과 금액이 표시됩니다.</p>
         </div>
         <div class="sales-table-scroll" th:unless="${#lists.isEmpty(rows)}">
             <table class="sales-table">
@@ -155,7 +172,7 @@
     </section>
 
     <div class="sales-bottom-bar">
-        <p>주문 기록을 기준으로 집계합니다. 결제 확인과 비용 차감은 포함하지 않습니다.</p>
+        <p>수령 완료된 주문 기록을 기준으로 집계합니다. 결제 확인과 비용 차감은 포함하지 않습니다.</p>
         <form th:if="${!businessSession.closed}"
               th:action="@{/sessions/{id}/close(id=${businessSession.id})}" method="post"
               onsubmit="return confirm('영업을 마감하면 주문을 더 받을 수 없습니다. 마감할까요?')">

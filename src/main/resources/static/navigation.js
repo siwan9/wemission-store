@@ -6,9 +6,11 @@ const menuClose = document.querySelector('.app-menu-close');
 if (menuTrigger && menuPanel && menuBackdrop && menuClose) {
     const path = window.location.pathname;
     const currentRoute = path === '/' || /^\/sessions\/\d+\/orders$/.test(path) ? 'order'
+        : path === '/order-history' || /^\/sessions\/\d+\/receipts$/.test(path) ? 'history'
         : path.startsWith('/camps') || path.startsWith('/rounds') ? 'camps'
         : path === '/sales' || /^\/sessions\/\d+\/dashboard$/.test(path) ? 'sales'
         : path.startsWith('/menus') ? 'menus'
+        : path.startsWith('/inventory') ? 'inventory'
         : path.startsWith('/kitchen') ? 'kitchen'
         : path.startsWith('/display') ? 'display'
         : null;

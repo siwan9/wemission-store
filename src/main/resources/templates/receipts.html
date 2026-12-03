@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>주문 내역 | 위미션 매점</title>
+    <script src="/workspace-embed.js"></script>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/receipts.js?v=20261203-inline-print" defer></script>
+</head>
+<body>
+<main class="receipts-page order-history-page">
+    <nav th:replace="~{fragments/navigation :: topbar}"></nav>
+    <header class="pages-heading">
+        <div>
+            <p class="eyebrow">ORDER HISTORY</p>
+            <h1>주문 내역</h1>
+            <p>영업별 모든 주문과 영수증을 확인할 수 있습니다.</p>
+        </div>
+    </header>
+
+    <div class="order-history-toolbar">
+        <form action="/order-history" method="get">
+            <select name="sessionId" aria-label="주문 내역을 볼 영업 선택" onchange="this.form.submit()"
+                    th:disabled="${#lists.isEmpty(orderSessions)}">
+                <option value="" disabled th:selected="${selectedSession == null}">영업 선택</option>
+                <option th:each="historySession : ${orderSessions}" th:value="${historySession.id}"
+                        th:text="${historySession.label()}"
+                        th:selected="${historySession.id == selectedSession.id}">
+                    2026년 겨울 캠프 · 1차 · 1일차
+                </option>
+            </select>
+            <input type="hidden" name="memosOnly" value="true" th:if="${memosOnly}">
+        </form>
+        <label class="receipt-list-copies">영수증 매수
+            <select id="receipt-list-copies" aria-label="재출력할 영수증 매수">
+                <option value="1">1장</option>
+                <option value="2">2장</option>
+                <option value="3">3장</option>
+                <option value="4">4장</option>
+                <option value="5">5장</option>
+            </select>
+        </label>
+    </div>
+
+    <div class="order-history-controls">
+        <form action="/order-history" method="get">
+            <input type="hidden" name="sessionId" th:value="${selectedSession == null ? '' : selectedSession.id}">
+            <label>
+                <input type="checkbox" name="memosOnly" value="true" th:checked="${memosOnly}"
+                       th:disabled="${selectedSession == null}" onchange="this.form.submit()">
+                메모 있는 주문만
+            </label>
+        </form>
+        <span th:text="${'총 ' + #numbers.formatInteger(totalCount, 1, 'COMMA') + '건'}">총 0건</span>
+    </div>
+
+    <p class="order-history-empty" th:if="${#lists.isEmpty(receipts)}"
+       th:text="${memosOnly ? '메모가 있는 주문이 없습니다.' : '아직 기록된 주문이 없습니다.'}">
+        아직 기록된 주문이 없습니다.
+    </p>
+    <div class="order-history-table-scroll" th:unless="${#lists.isEmpty(receipts)}">
+        <table class="order-history-table">
+            <thead>
+            <tr>
+                <th scope="col">번호</th>
+                <th scope="col">주문 시각</th>
+                <th scope="col">상태</th>
+                <th scope="col">메뉴</th>
+                <th scope="col">메모</th>
+                <th scope="col">결제</th>
+                <th scope="col">금액</th>
+                <th scope="col">영수증</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="receipt : ${receipts}">
+                <td class="order-history-number" th:text="${'#' + receipt.orderNumber}">#1</td>
+                <td class="order-history-time" th:text="${receipt.createdAt}">2026.12.02 14:30</td>
+                <td><span class="order-history-status"
+                          th:classappend="${receipt.status == '취소'} ? ' is-cancelled' : ''"
+                          th:text="${receipt.status}">조리 중</span></td>
+                <td class="order-history-menu-cell">
+                    <span th:each="item : ${receipt.items}"
+                          th:text="${item.name + ' ×' + item.quantity}">생수 ×1</span>
+                </td>
+                <td class="order-history-memo-cell"
+                    th:classappend="${#strings.isEmpty(receipt.memo)} ? ' is-empty' : ''">
+                    <span th:if="${!#strings.isEmpty(receipt.memo)}" th:text="${receipt.memo}"
+                          th:title="${receipt.memo}">포장해서 전달</span>
+                    <span th:if="${#strings.isEmpty(receipt.memo)}" class="order-history-no-memo">—</span>
+                </td>
+                <td class="order-history-payment" th:text="${receipt.paymentMethod}">계좌이체</td>
+                <td class="order-history-total"
+                    th:text="${#numbers.formatInteger(receipt.total, 1, 'COMMA') + '원'}">1,000원</td>
+                <td class="order-history-print">
+                    <a class="receipt-reprint" target="_blank" rel="noopener"
+                       th:href="@{/sessions/{sessionId}/orders/{orderId}/receipt(sessionId=${selectedSession.id},orderId=${receipt.id})}">재출력</a>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="order-history-pagination" aria-label="주문 내역 페이지" th:if="${totalPages > 1}">
+        <a th:if="${currentPage > 1}"
+           th:href="@{/order-history(sessionId=${selectedSession.id},page=${currentPage - 1},memosOnly=${memosOnly})}">이전</a>
+        <span th:if="${currentPage == 1}" aria-disabled="true">이전</span>
+        <strong th:text="${currentPage + ' / ' + totalPages}">1 / 2</strong>
+        <a th:if="${currentPage < totalPages}"
+           th:href="@{/order-history(sessionId=${selectedSession.id},page=${currentPage + 1},memosOnly=${memosOnly})}">다음</a>
+        <span th:if="${currentPage == totalPages}" aria-disabled="true">다음</span>
+    </nav>
+</main>
+</body>
+</html>

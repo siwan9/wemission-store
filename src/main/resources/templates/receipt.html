@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${receipt.orderNumber + '번 영수증 | 위미션 매점'}">주문 영수증</title>
+    <link rel="stylesheet" href="/receipt.css">
+    <script th:if="${autoPrint}">window.addEventListener('load', () => window.print());</script>
+</head>
+<body>
+<div class="receipt-actions">
+    <strong th:text="${receipt.orderNumber + '번 영수증'}">1번 영수증</strong>
+    <small th:if="${#lists.size(copyNumbers) > 1}">인쇄 창의 매수는 1로 두세요.</small>
+    <button type="button" onclick="window.print()">인쇄</button>
+</div>
+<main>
+    <article class="receipt-paper" th:each="copy : ${copyNumbers}">
+        <header>
+            <strong>WEMISSION STORE</strong>
+            <span>주문 영수증</span>
+        </header>
+        <dl class="receipt-meta">
+            <div>
+                <dt>주문번호</dt>
+                <dd th:text="${'#' + receipt.orderNumber}">#1</dd>
+            </div>
+            <div>
+                <dt>주문 시각</dt>
+                <dd th:text="${receipt.createdAt}">2026.12.02 14:30</dd>
+            </div>
+            <div>
+                <dt>결제 방법</dt>
+                <dd th:text="${receipt.paymentMethod}">계좌이체</dd>
+            </div>
+            <div>
+                <dt>주문 상태</dt>
+                <dd th:text="${receipt.status}">조리 중</dd>
+            </div>
+        </dl>
+        <table>
+            <thead>
+            <tr>
+                <th>메뉴</th>
+                <th>수량</th>
+                <th>단가</th>
+                <th>금액</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${receipt.items}">
+                <td th:text="${item.name}">생수</td>
+                <td th:text="${item.quantity}">1</td>
+                <td th:text="${#numbers.formatInteger(item.unitPrice, 1, 'COMMA')}">1,000</td>
+                <td th:text="${#numbers.formatInteger(item.subtotal, 1, 'COMMA')}">1,000</td>
+            </tr>
+            </tbody>
+        </table>
+        <div class="receipt-total"><span>총금액</span>
+            <strong th:text="${#numbers.formatInteger(receipt.total, 1, 'COMMA') + '원'}">1,000원</strong>
+        </div>
+        <div class="receipt-account"><span>입금 계좌</span><strong th:text="${receipt.accountInfo}">계좌 정보 미설정</strong></div>
+        <footer>이용해 주셔서 감사합니다.<span th:if="${#lists.size(copyNumbers) > 1}"
+                                    th:text="${copy + ' / ' + #lists.size(copyNumbers)}">1 / 2</span></footer>
+    </article>
+</main>
+</body>
+</html>
