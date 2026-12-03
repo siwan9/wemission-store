@@ -1,0 +1,49 @@
+name: Deploy to cloudtype
+on:
+  push:
+    branches:
+      - main
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v2
+      - name: Connect deploy key
+        uses: cloudtype-github-actions/connect@v1
+        with:
+          token: ${{ secrets.CLOUDTYPE_TOKEN }}
+          ghtoken: ${{ secrets.GHP_TOKEN }}
+      - name: Deploy
+        uses: cloudtype-github-actions/deploy@v1
+        with:
+          token: ${{ secrets.CLOUDTYPE_TOKEN }}
+          project: si.wan208/wemission-store
+          stage: main
+          yaml: |
+            name: wemission-store
+            app: java@21
+            options:
+              ports: "8080"
+              builder: temurin
+              healthz: /actuator/health
+              env:
+                - name: AZ
+                  var: AZ
+                - name: DB_URL
+                  secret: DB_URL
+                - name: DB_USERNAME
+                  secret: DB_USERNAME
+                - name: DB_PASSWORD
+                  secret: DB_PASSWORD
+                - name: DB_POOL_SIZE
+                  secret: DB_POOL_SIZE
+                - name: STORE_PIN
+                  secret: STORE_PIN
+                - name: COOKIE_SECURE
+                  secret: COOKIE_SECURE
+              buildenv: []
+            context:
+              git:
+                url: git@github.com:${{ github.repository }}.git
+                ref: ${{ github.ref }}
