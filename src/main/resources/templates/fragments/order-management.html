@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div class="pos-admin-panels" th:fragment="panels"
-     th:attr="data-refresh-url=@{/sessions/{id}/management/fragment(id=${businessSession.id})}">
+<div class="pos-admin-panels" th:fragment="panels">
     <dialog class="pos-admin-dialog" data-admin-dialog="categories" aria-labelledby="pos-category-title">
         <header class="pos-admin-heading">
             <h2 id="pos-category-title">카테고리 추가 · 편집</h2>

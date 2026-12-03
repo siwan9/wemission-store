@@ -567,6 +567,11 @@ if (!acceptingOrders) {
     editToggle.hidden = true;
 }
 
+function menuMutationError(page) {
+    const message = page.querySelector('.flash-toast')?.textContent.trim();
+    return message?.startsWith('처리하지 못했습니다:') ? message : null;
+}
+
 function resetSwapSelection() {
     document.querySelectorAll('.is-swap-first').forEach(element => {
         element.classList.remove('is-swap-first');
@@ -634,8 +639,8 @@ async function chooseSwapItem(kind, id, element) {
         }
         if (!response.ok) throw new Error('순서를 바꾸지 못했습니다.');
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const error = page.querySelector('.selection-alert');
-        if (error) throw new Error(error.textContent.trim());
+        const error = menuMutationError(page);
+        if (error) throw new Error(error);
         await refreshOrderMenus(true);
         await reloadAdminPanels();
         resetSwapSelection();
@@ -661,7 +666,7 @@ document.addEventListener('click', event => {
 
 async function reloadAdminPanels() {
     const current = document.querySelector('.pos-admin-panels');
-    const response = await fetch(current.dataset.refreshUrl, {
+    const response = await fetch(window.location.href, {
         credentials: 'same-origin',
         cache: 'no-store'
     });
@@ -696,8 +701,8 @@ async function submitInlineChange(form) {
         }
         if (!response.ok) throw new Error('변경 사항을 저장하지 못했습니다.');
         const resultPage = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const error = resultPage.querySelector('.selection-alert');
-        if (error) throw new Error(error.textContent.trim());
+        const error = menuMutationError(resultPage);
+        if (error) throw new Error(error);
         if (categoryId) selectedCategoryId = categoryId;
         await refreshOrderMenus(true);
         await reloadAdminPanels();
@@ -732,8 +737,8 @@ async function submitDirectDelete(form) {
         }
         if (!response.ok) throw new Error('삭제하지 못했습니다.');
         const resultPage = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const error = resultPage.querySelector('.selection-alert');
-        if (error) throw new Error(error.textContent.trim());
+        const error = menuMutationError(resultPage);
+        if (error) throw new Error(error);
         await refreshOrderMenus(true);
         await reloadAdminPanels();
         clearInlineEditor();
@@ -799,7 +804,7 @@ function openAdminDialog(name, categoryId = selectedCategoryId) {
 
 async function refreshAdminPanels(dialogName, categoryId) {
     const current = document.querySelector('.pos-admin-panels');
-    const response = await fetch(current.dataset.refreshUrl, {
+    const response = await fetch(window.location.href, {
         credentials: 'same-origin',
         cache: 'no-store'
     });
@@ -837,8 +842,8 @@ async function submitAdminForm(form, body = new FormData(form)) {
         }
         if (!response.ok) throw new Error('변경 사항을 저장하지 못했습니다.');
         const resultPage = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const error = resultPage.querySelector('.selection-alert');
-        if (error) throw new Error(error.textContent.trim());
+        const error = menuMutationError(resultPage);
+        if (error) throw new Error(error);
         if (form.matches('.pos-product-create')) selectedCategoryId = categoryId;
         await refreshAdminPanels(dialogName, categoryId);
         await refreshOrderMenus(true);
@@ -949,7 +954,7 @@ async function refreshOrderMenus(force = false) {
     refreshingMenus = true;
     const current = document.querySelector('.register-menu-panel');
     try {
-        const response = await fetch(current.dataset.refreshUrl, {
+        const response = await fetch(window.location.href, {
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { Accept: 'text/html' }

@@ -55,8 +55,7 @@ public class CampService {
 				return null;
 			try {
 				return Integer.valueOf(matcher.group(1));
-			}
-			catch (NumberFormatException ex) {
+			} catch (NumberFormatException ex) {
 				return null;
 			}
 		}
@@ -65,6 +64,10 @@ public class CampService {
 	public record Session(long id, long roundId, int dayNumber, LocalDate date, boolean closed) {
 		public boolean started() {
 			return date != null;
+		}
+
+		public static Session createEmpty() {
+			return new Session(-1, -1, -1, LocalDate.now(), true);
 		}
 	}
 
@@ -94,8 +97,8 @@ public class CampService {
 
 	public List<CampOverview> overview() {
 		return camps().stream().map(camp -> new CampOverview(camp,
-			rounds(camp.id()).stream().map(round -> new RoundOverview(round, sessions(round.id())))
-				.toList()))
+				rounds(camp.id()).stream().map(round -> new RoundOverview(round, sessions(round.id())))
+					.toList()))
 			.toList();
 	}
 
@@ -109,13 +112,13 @@ public class CampService {
 
 	public Camp camp(long id) {
 		return jdbc.query("select id, name, camp_year, season from camp where id = ?",
-			(rs, row) -> mapCamp(rs), id)
+				(rs, row) -> mapCamp(rs), id)
 			.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("캠프를 찾을 수 없습니다."));
 	}
 
 	public ReceiptAccount receiptAccount() {
 		return jdbc.queryForObject("select bank, account_number, holder "
-			+ "from store_receipt_account where id = 1",
+				+ "from store_receipt_account where id = 1",
 			(rs, row) -> new ReceiptAccount(rs.getString("bank"),
 				rs.getString("account_number"), rs.getString("holder")));
 	}
@@ -154,7 +157,7 @@ public class CampService {
 
 	public Round round(long id) {
 		return jdbc.query("select id, camp_id, name from camp_round where id = ?",
-			(rs, row) -> new Round(rs.getLong("id"), rs.getLong("camp_id"), rs.getString("name")), id)
+				(rs, row) -> new Round(rs.getLong("id"), rs.getLong("camp_id"), rs.getString("name")), id)
 			.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("차수 캠프를 찾을 수 없습니다."));
 	}
 
@@ -168,6 +171,10 @@ public class CampService {
 		return jdbc.query("select id, round_id, day_number, business_date, closed "
 				+ "from business_session where id = ?", this::mapSession, id)
 			.stream().findFirst().orElseThrow(() -> new IllegalArgumentException("영업을 찾을 수 없습니다."));
+	}
+
+	public Session emptySession() {
+		return Session.createEmpty();
 	}
 
 	public Long latestActiveSessionId() {
@@ -211,8 +218,8 @@ public class CampService {
 		int nextNumber = rounds(campId).size() + 1;
 		for (int attempt = 0; attempt < 100; attempt++, nextNumber++) {
 			Long roundId = jdbc.query("insert into camp_round (camp_id, name) values (?, ?) "
-					+ "on conflict (camp_id, name) do nothing returning id",
-				(rs, row) -> rs.getLong("id"), campId, nextNumber + "차 캠프")
+						+ "on conflict (camp_id, name) do nothing returning id",
+					(rs, row) -> rs.getLong("id"), campId, nextNumber + "차 캠프")
 				.stream().findFirst().orElse(null);
 			if (roundId != null) {
 				prepareThreeDays(roundId);
@@ -237,8 +244,7 @@ public class CampService {
 			throw new IllegalArgumentException("같은 번호의 차수가 이미 있습니다.");
 		try {
 			jdbc.update("update camp_round set name = ? where id = ?", name, roundId);
-		}
-		catch (DataIntegrityViolationException ex) {
+		} catch (DataIntegrityViolationException ex) {
 			throw new IllegalArgumentException("같은 번호의 차수가 이미 있습니다.", ex);
 		}
 	}
@@ -278,8 +284,7 @@ public class CampService {
 		try {
 			jdbc.update("update business_session set business_date = ? where id = ?",
 				Date.valueOf(LocalDate.now(ZoneId.of("Asia/Seoul"))), sessionId);
-		}
-		catch (DataIntegrityViolationException ex) {
+		} catch (DataIntegrityViolationException ex) {
 			throw new IllegalArgumentException("진행 중인 영업을 먼저 마감해주세요.", ex);
 		}
 		return sessionId;
@@ -304,7 +309,7 @@ public class CampService {
 	private Camp mapCamp(java.sql.ResultSet rs) throws java.sql.SQLException {
 		String season = rs.getString("season");
 		return new Camp(rs.getLong("id"), rs.getString("name"),
-			(Integer) rs.getObject("camp_year"), season == null ? null : Season.valueOf(season));
+			(Integer)rs.getObject("camp_year"), season == null ? null : Season.valueOf(season));
 	}
 
 	private void lockCamp(long campId) {

@@ -10,10 +10,6 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
@@ -32,6 +28,10 @@ import com.wemission.campstore.ordering.application.OrderService;
 import com.wemission.campstore.ordering.application.StoreQueryService;
 import com.wemission.campstore.ordering.domain.PaymentMethod;
 import com.wemission.campstore.ordering.domain.SaleStatus;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 @Controller
 public class StoreController {
@@ -63,14 +63,13 @@ public class StoreController {
 	@GetMapping("/workspace")
 	String workspace(@RequestParam(defaultValue = "order") String tab, Model model) {
 		String selected = switch (tab) {
-			case "history", "camps", "sales", "menus", "inventory", "kitchen", "display" -> tab;
+			case "history", "camps", "sales", "inventory", "kitchen", "display" -> tab;
 			default -> "order";
 		};
 		String view = switch (selected) {
 			case "camps" -> "/camps";
 			case "history" -> "/order-history";
 			case "sales" -> "/workspace/sales";
-			case "menus" -> "/menus";
 			case "inventory" -> "/inventory";
 			case "kitchen" -> "/kitchen";
 			case "display" -> "/display";
@@ -88,13 +87,13 @@ public class StoreController {
 			return "redirect:/sessions/" + sessionId + "/orders";
 		var campList = camps.camps();
 		if (campList.isEmpty())
-			return "redirect:/camps";
+			return "redirect:/sessions/orders?manage=true";
 		long selectedCampId = campList.get(0).id();
 		return camps.rounds(selectedCampId).stream()
 			.flatMap(round -> camps.sessions(round.id()).stream())
 			.findFirst()
 			.map(session -> "redirect:/sessions/" + session.id() + "/orders?manage=true")
-			.orElse("redirect:/camps");
+			.orElse("redirect:/sessions/orders?manage=true");
 	}
 
 	@GetMapping("/workspace/sales")
@@ -179,19 +178,21 @@ public class StoreController {
 		return "redirect:/sessions/" + id + "/orders";
 	}
 
-	@GetMapping("/sessions/{sessionId}/orders")
-	String orderPage(@PathVariable long sessionId, @RequestParam(required = false) UUID selectedOrder,
+	@GetMapping({"/sessions/{sessionId}/orders", "/sessions/orders"})
+	String orderPage(@PathVariable(required = false) Long sessionId, @RequestParam(required = false) UUID selectedOrder,
 		@RequestParam(defaultValue = "false") boolean manage,
 		Model model, HttpSession browserSession) {
-		var businessSession = camps.session(sessionId);
+		var businessSession = sessionId != null ? camps.session(sessionId) : camps.emptySession();
 		if (businessSession.closed() && !manage)
 			return "redirect:/sessions/" + sessionId + "/dashboard";
 		boolean acceptingOrders = businessSession.started() && !businessSession.closed() && !manage;
 		if (acceptingOrders)
 			browserSession.setAttribute("selectedSessionId", sessionId);
-		var round = camps.round(businessSession.roundId());
-		model.addAttribute("camp", camps.camp(round.campId()));
-		model.addAttribute("round", round);
+		if (sessionId != null) {
+			var round = camps.round(businessSession.roundId());
+			model.addAttribute("camp", camps.camp(round.campId()));
+			model.addAttribute("round", round);
+		}
 		model.addAttribute("businessSession", businessSession);
 		model.addAttribute("acceptingOrders", acceptingOrders);
 		var orderMenuGroups = acceptingOrders ? menus.groupsForSessionIncludingEmpty(sessionId) : menus.groups();
@@ -201,39 +202,14 @@ public class StoreController {
 		model.addAttribute("categories", menus.categories());
 		model.addAttribute("managedMenuGroups", menus.groups());
 		var visibleOrders = acceptingOrders ? Stream.concat(
-			kitchen.orders(sessionId, SaleStatus.COOKING).stream(),
-			kitchen.orders(sessionId, SaleStatus.COMPLETED).stream())
+				kitchen.orders(sessionId, SaleStatus.COOKING).stream(),
+				kitchen.orders(sessionId, SaleStatus.COMPLETED).stream())
 			.sorted(Comparator.comparingInt(KitchenService.OrderCard::orderNumber).reversed())
 			.toList() : List.<KitchenService.OrderCard>of();
 		model.addAttribute("orders", visibleOrders);
 		model.addAttribute("selectedOrder", selectedOrder);
 		model.addAttribute("token", UUID.randomUUID());
 		return "order";
-	}
-
-	@GetMapping("/sessions/{sessionId}/management/fragment")
-	String orderManagementFragment(@PathVariable long sessionId, Model model) {
-		var businessSession = camps.session(sessionId);
-		var round = camps.round(businessSession.roundId());
-		model.addAttribute("businessSession", businessSession);
-		model.addAttribute("camp", camps.camp(round.campId()));
-		model.addAttribute("categories", menus.categories());
-		model.addAttribute("managedMenuGroups", menus.groups());
-		model.addAttribute("sharedOptions", menus.sharedOptions());
-		return "fragments/order-management :: panels";
-	}
-
-	@GetMapping("/sessions/{sessionId}/menus/fragment")
-	String orderMenuFragment(@PathVariable long sessionId, Model model) {
-		var businessSession = camps.session(sessionId);
-		model.addAttribute("businessSession", businessSession);
-		model.addAttribute("camp", camps.camp(camps.round(businessSession.roundId()).campId()));
-		var orderMenuGroups = businessSession.started() && !businessSession.closed()
-			? menus.groupsForSessionIncludingEmpty(sessionId) : menus.groups();
-		model.addAttribute("menuGroups", orderMenuGroups);
-		model.addAttribute("hasOrderMenus", orderMenuGroups.stream().anyMatch(group -> !group.menus().isEmpty()));
-		model.addAttribute("sharedOptions", menus.sharedOptions());
-		return "order :: menuPanel";
 	}
 
 	@PostMapping("/sessions/{sessionId}/orders")
@@ -280,7 +256,7 @@ public class StoreController {
 		long difference = kitchen.reviseCart(orderId, sessionId, items, memo, allowInsufficientStock);
 		flash.addFlashAttribute("message", difference == 0 ? "주문을 수정했습니다. 차액은 없습니다."
 			: "주문을 수정했습니다. " + (difference > 0 ? "추가로 받을 금액: " : "돌려줄 금액: ")
-				+ String.format("%,d", Math.abs(difference)) + "원");
+			+ String.format("%,d", Math.abs(difference)) + "원");
 		return "redirect:/sessions/" + sessionId + "/orders?selectedOrder=" + orderId;
 	}
 
@@ -347,41 +323,38 @@ public class StoreController {
 	}
 
 	@GetMapping("/menus")
-	String menuPage(Model model) {
-		model.addAttribute("categories", menus.categories());
-		model.addAttribute("menuGroups", menus.groups());
-		model.addAttribute("sharedOptions", menus.sharedOptions());
-		return "menus";
+	String menuPage() {
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories")
 	String addCategory(@RequestParam String name) {
 		menus.addCategory(name);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories/{categoryId}")
 	String renameCategory(@PathVariable long categoryId, @RequestParam String name) {
 		menus.renameCategory(categoryId, name);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories/reorder")
 	String reorderCategories(@RequestParam List<Long> ids) {
 		menus.reorderCategories(ids);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories/{categoryId}/move")
 	String moveCategory(@PathVariable long categoryId, @RequestParam int direction) {
 		menus.moveCategory(categoryId, direction);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories/{categoryId}/delete")
 	String deleteCategory(@PathVariable long categoryId) {
 		menus.deleteCategory(categoryId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus")
@@ -397,77 +370,77 @@ public class StoreController {
 		for (int i = 0; i < names.size(); i++)
 			options.add(new MenuService.OptionDraft(names.get(i), prices.get(i)));
 		menus.add(name, price, categoryId, options);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/{menuId}/options")
 	String addMenuOption(@PathVariable long menuId, @RequestParam String name,
 		@RequestParam int additionalPrice) {
 		menus.addOption(menuId, name, additionalPrice);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/options")
 	String addSharedOption(@RequestParam String name, @RequestParam int additionalPrice) {
 		menus.addSharedOption(name, additionalPrice);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/options/{optionId}")
 	String updateSharedOption(@PathVariable long optionId, @RequestParam String name,
 		@RequestParam int additionalPrice) {
 		menus.updateSharedOption(optionId, name, additionalPrice);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/options/{optionId}/delete")
 	String deleteSharedOption(@PathVariable long optionId) {
 		menus.deleteSharedOption(optionId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/options/swap")
 	String swapSharedOptions(@RequestParam long firstId, @RequestParam long secondId) {
 		menus.swapSharedOptions(firstId, secondId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/{menuId}/options/{optionId}")
 	String updateMenuOption(@PathVariable long menuId, @PathVariable long optionId,
 		@RequestParam String name, @RequestParam int additionalPrice) {
 		menus.updateOption(menuId, optionId, name, additionalPrice);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/{menuId}/options/{optionId}/delete")
 	String deleteMenuOption(@PathVariable long menuId, @PathVariable long optionId) {
 		menus.deleteOption(menuId, optionId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/{menuId}")
 	String updateMenu(@PathVariable long menuId, @RequestParam String name, @RequestParam int price,
 		@RequestParam long categoryId) {
 		menus.update(menuId, name, price, categoryId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/categories/{categoryId}/menus/reorder")
 	String reorderMenus(@PathVariable long categoryId, @RequestParam List<Long> ids) {
 		menus.reorderMenus(categoryId, ids);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/swap")
 	String swapMenus(@RequestParam long firstId, @RequestParam long secondId) {
 		menus.swapMenus(firstId, secondId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@PostMapping("/menus/{menuId}/toggle")
 	String toggleMenu(@PathVariable long menuId) {
 		menus.toggle(menuId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@ResponseBody
@@ -479,7 +452,7 @@ public class StoreController {
 	@PostMapping("/menus/{menuId}/delete")
 	String deleteMenu(@PathVariable long menuId) {
 		menus.delete(menuId);
-		return "redirect:/menus";
+		return "redirect:/workspace/order";
 	}
 
 	@GetMapping("/kitchen")
@@ -490,7 +463,7 @@ public class StoreController {
 			: kitchen.orders(sessionId, status);
 		if (status == SaleStatus.COOKING && sessionId != null)
 			visibleOrders = Stream.concat(visibleOrders.stream(),
-				kitchen.orders(sessionId, SaleStatus.COMPLETED).stream())
+					kitchen.orders(sessionId, SaleStatus.COMPLETED).stream())
 				.sorted(Comparator.comparingInt(KitchenService.OrderCard::orderNumber)).toList();
 		model.addAttribute("status", status);
 		model.addAttribute("currentSession", sessionId == null ? null : camps.session(sessionId));
@@ -546,8 +519,7 @@ public class StoreController {
 				var selectedBusinessSession = camps.session(id);
 				if (selectedBusinessSession.started() && !selectedBusinessSession.closed())
 					return id;
-			}
-			catch (IllegalArgumentException ignored) {
+			} catch (IllegalArgumentException ignored) {
 				// The selected camp or round may have been deleted.
 			}
 		}
@@ -559,11 +531,11 @@ public class StoreController {
 		return latest;
 	}
 
-	@ExceptionHandler({ ArithmeticException.class, IllegalArgumentException.class })
+	@ExceptionHandler({ArithmeticException.class, IllegalArgumentException.class})
 	String invalid(Exception ex, RedirectAttributes flash, HttpServletRequest request) {
 		flash.addFlashAttribute("message", "처리하지 못했습니다: " + ex.getMessage());
 		if (request.getRequestURI().startsWith("/menus"))
-			return "redirect:/menus";
+			return "redirect:/workspace/order";
 		if (request.getRequestURI().startsWith("/kitchen"))
 			return "redirect:/kitchen";
 		if (request.getRequestURI().startsWith("/camps"))
