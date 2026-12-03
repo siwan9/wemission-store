@@ -75,11 +75,10 @@ function selectTab(tab, navigate = true) {
 }
 
 function tabForPath(path) {
-    if (/^\/sessions\/\d+\/orders$/.test(path)) return 'order';
+    if (path === '/sessions/orders' || /^\/sessions\/\d+\/orders$/.test(path)) return 'order';
     if (path === '/order-history' || /^\/sessions\/\d+\/receipts$/.test(path)) return 'history';
     if (/^\/sessions\/\d+\/dashboard$/.test(path) || path === '/sales') return 'sales';
     if (path.startsWith('/camps') || path.startsWith('/rounds')) return 'camps';
-    if (path.startsWith('/menus')) return 'menus';
     if (path.startsWith('/inventory')) return 'inventory';
     if (path.startsWith('/kitchen')) return 'kitchen';
     if (path.startsWith('/display')) return 'display';

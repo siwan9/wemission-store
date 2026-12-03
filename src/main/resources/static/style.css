@@ -8009,10 +8009,22 @@ html.workspace-embedded .pos-workspace {
     align-items: center;
     flex-wrap: wrap;
     gap: 12px 20px;
-    padding: 12px 20px;
+    padding: 16px 20px;
     border-bottom: 1px solid #dce4df;
     background: #f2f7f2;
     color: #253c2d
+}
+
+.pos-inactive-copy {
+    display: grid;
+    gap: 4px
+}
+
+.pos-inactive-kicker {
+    color: #578064;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .1em
 }
 
 .pos-inactive-notice > div {
@@ -8049,13 +8061,31 @@ html.workspace-embedded .pos-workspace {
 }
 
 .pos-inactive-notice > a {
-    display: inline-flex;
-    min-height: 36px;
-    align-items: center;
-    padding: 6px 12px;
-    border-radius: 7px;
+    display: grid;
+    min-height: 56px;
+    gap: 3px;
+    padding: 9px 15px;
+    border: 1px solid #cbded0;
+    border-radius: 10px;
+    background: #fff;
+    color: #52675a;
     text-decoration: none;
     white-space: nowrap
+}
+
+.pos-inactive-notice > a span {
+    color: #74847a;
+    font-size: 10px
+}
+
+.pos-inactive-notice > a strong {
+    color: #286345;
+    font-size: 13px
+}
+
+.pos-inactive-notice > a:hover {
+    border-color: #8fb99a;
+    background: #f8fbf8
 }
 
 .pos-page .register-history-open[hidden],
@@ -8085,6 +8115,19 @@ html.workspace-embedded .pos-workspace {
 
     .pos-inactive-notice p {
         color: var(--dark-muted)
+    }
+
+    .pos-inactive-kicker {
+        color: var(--dark-accent)
+    }
+
+    .pos-inactive-notice > a {
+        border-color: var(--dark-border);
+        background: var(--dark-panel)
+    }
+
+    .pos-inactive-notice > a strong {
+        color: var(--dark-accent)
     }
 }
 
@@ -9270,7 +9313,7 @@ html.workspace-embedded .pos-workspace {
         grid-template-columns: 1fr 1fr
     }
 
-    .camp-receipt-account-title, .camp-receipt-account label:nth-of-type(2) {
+    .camp-receipt-account-title {
         grid-column: 1 / -1
     }
 

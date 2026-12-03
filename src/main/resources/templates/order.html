@@ -59,18 +59,21 @@
             </div>
         </header>
         <div class="pos-inactive-notice" th:if="${!acceptingOrders}">
-            <div>
-                <strong>영업 중이 아니어도 메뉴를 준비할 수 있습니다.</strong>
-                <p>공통 상품·카테고리·옵션을 편집하세요. 주문은 영업을 시작한 뒤 받을 수 있습니다.</p>
+            <div class="pos-inactive-copy">
+                <span class="pos-inactive-kicker">영업 준비</span>
+                <strong>메뉴 확인 후 영업을 시작하세요</strong>
+                <p>① 메뉴와 재고를 확인하고 ② 캠프·차수의 영업 날짜를 선택한 다음 ③ 영업 시작을 누르면 주문을 받을 수 있습니다.</p>
             </div>
-            <a href="/camps" class="secondary">영업 시작</a>
+            <a href="/camps" class="pos-start-guide">
+                <span>캠프·영업 관리로 이동</span>
+                <strong>영업 일정 선택하기 <span aria-hidden="true">→</span></strong>
+            </a>
         </div>
         <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
 
         <div class="register-layout">
             <div class="register-main">
-                <section class="register-menu-panel" id="order-menu" th:fragment="menuPanel"
-                         th:attr="data-refresh-url=@{/sessions/{id}/menus/fragment(id=${businessSession.id})}">
+                <section class="register-menu-panel" id="order-menu">
                     <div class="pos-menu-body">
                         <div class="pos-category-bar">
                             <nav class="register-categories" aria-label="메뉴 카테고리">

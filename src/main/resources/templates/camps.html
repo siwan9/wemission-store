@@ -48,6 +48,27 @@
         영업을 시작하려면 기본 영수증 계좌 정보를 입력하고 저장해주세요.
     </p>
 
+    <form class="camp-receipt-account staff-pin-form" id="staff-pin"
+          th:action="@{/camps/staff-pin}" method="post">
+        <div class="camp-receipt-account-title">
+            <strong>진입 PIN 변경</strong>
+            <small>숫자 6~12자리</small>
+        </div>
+        <label>현재 PIN
+            <input name="currentPin" type="password" inputmode="numeric" autocomplete="current-password"
+                   minlength="6" maxlength="12" pattern="[0-9]{6,12}" required>
+        </label>
+        <label>새 PIN
+            <input name="newPin" type="password" inputmode="numeric" autocomplete="new-password"
+                   minlength="6" maxlength="12" pattern="[0-9]{6,12}" required>
+        </label>
+        <label>새 PIN 확인
+            <input name="confirmPin" type="password" inputmode="numeric" autocomplete="new-password"
+                   minlength="6" maxlength="12" pattern="[0-9]{6,12}" required>
+        </label>
+        <button type="submit">PIN 변경</button>
+    </form>
+
     <div class="camp-list-heading">
         <div>
             <p class="eyebrow">CAMP LIST</p>
