@@ -29,10 +29,8 @@ public class StoreRepository {
 	@SuppressWarnings("unchecked")
 	public List<Menu> menusForSession(long sessionId) {
 		return em.createNativeQuery("select m.* from menu m "
-				+ "join camp_menu cm on cm.menu_id = m.id "
-				+ "join camp_round r on r.camp_id = cm.camp_id "
-				+ "join business_session bs on bs.round_id = r.id "
-				+ "where bs.id = :sessionId and m.active = true and m.deleted = false order by m.id",
+				+ "where exists (select 1 from business_session where id = :sessionId) "
+				+ "and m.active = true and m.deleted = false order by m.id",
 			Menu.class)
 			.setParameter("sessionId", sessionId)
 			.getResultList();
@@ -52,6 +50,10 @@ public class StoreRepository {
 
 	public void save(Sale sale) {
 		em.persist(sale);
+	}
+
+	public void flush() {
+		em.flush();
 	}
 
 	public int nextOrderNumber(long sessionId) {

@@ -3,6 +3,7 @@ package com.wemission.campstore;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +35,11 @@ class CampDeletionTests {
 	JdbcTemplate jdbc;
 	@PersistenceContext
 	EntityManager em;
+
+	@BeforeEach
+	void setReceiptAccount() {
+		camps.updateReceiptAccount("국민은행", "123-456", "위미션");
+	}
 
 	@Test
 	void deletingRoundRemovesItsOrdersAndKeepsOtherRounds() {

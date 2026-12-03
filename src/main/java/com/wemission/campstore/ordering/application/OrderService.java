@@ -14,6 +14,7 @@ import com.wemission.campstore.ordering.domain.PaymentMethod;
 import com.wemission.campstore.ordering.domain.Sale;
 import com.wemission.campstore.ordering.infrastructure.StoreRepository;
 import com.wemission.campstore.catalog.application.MenuService;
+import com.wemission.campstore.catalog.application.InventoryService;
 import com.wemission.campstore.catalog.domain.Menu;
 
 @Service
@@ -26,11 +27,14 @@ public class OrderService {
 	private final StoreRepository repository;
 	private final CampService camps;
 	private final MenuService menuService;
+	private final InventoryService inventory;
 
-	public OrderService(StoreRepository repository, CampService camps, MenuService menuService) {
+	public OrderService(StoreRepository repository, CampService camps, MenuService menuService,
+		InventoryService inventory) {
 		this.repository = repository;
 		this.camps = camps;
 		this.menuService = menuService;
+		this.inventory = inventory;
 	}
 
 	@Transactional
@@ -54,6 +58,25 @@ public class OrderService {
 
 	@Transactional
 	public int placeItems(UUID token, long sessionId, List<OrderItem> items, PaymentMethod paymentMethod) {
+		return placeItems(token, sessionId, items, paymentMethod, false);
+	}
+
+	@Transactional
+	public int placeItems(UUID token, long sessionId, List<OrderItem> items,
+		PaymentMethod paymentMethod, boolean immediatePickup) {
+		return placeItems(token, sessionId, items, paymentMethod, immediatePickup, "");
+	}
+
+	@Transactional
+	public int placeItems(UUID token, long sessionId, List<OrderItem> items,
+		PaymentMethod paymentMethod, boolean immediatePickup, String memo) {
+		return placeItems(token, sessionId, items, paymentMethod, immediatePickup, memo, false);
+	}
+
+	@Transactional
+	public int placeItems(UUID token, long sessionId, List<OrderItem> items,
+		PaymentMethod paymentMethod, boolean immediatePickup, String memo,
+		boolean allowInsufficientStock) {
 		if (paymentMethod != PaymentMethod.ACCOUNT_TRANSFER && paymentMethod != PaymentMethod.CASH)
 			throw new IllegalArgumentException("결제 방법을 선택해주세요.");
 		var session = camps.lockSession(sessionId);
@@ -94,7 +117,16 @@ public class OrderService {
 		if (lines.isEmpty())
 			throw new IllegalArgumentException("메뉴를 하나 이상 선택해주세요.");
 		int orderNumber = repository.nextOrderNumber(sessionId);
-		repository.save(new Sale(token, businessDay, sessionId, orderNumber, paymentMethod, lines));
+		repository.save(new Sale(token, businessDay, sessionId, orderNumber,
+			paymentMethod, lines, immediatePickup, camps.receiptAccountInfo(), memo));
+		repository.flush();
+		var quantities = new LinkedHashMap<Long, Integer>();
+		for (var entry : merged.entrySet())
+			quantities.merge(entry.getKey().menuId(), entry.getValue(), Integer::sum);
+		if (allowInsufficientStock)
+			inventory.syncReservation(token, quantities, true);
+		else
+			inventory.syncReservation(token, quantities);
 		return orderNumber;
 	}
 

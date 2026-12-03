@@ -10,20 +10,30 @@
         </header>
         <p class="pos-admin-message" role="alert" hidden></p>
         <form class="pos-admin-create" data-pos-admin-form th:action="@{/menus/categories}" method="post">
-            <input type="hidden" name="campId" th:value="${camp.id}">
             <label>새 카테고리 이름 <input name="name" maxlength="60" placeholder="예: 음료" required></label>
             <button type="submit">추가</button>
         </form>
+        <p class="pos-category-order-help">목록의 화살표로 카테고리 표시 순서를 바꿀 수 있습니다.</p>
         <div class="pos-admin-list">
-            <div class="pos-admin-row" th:each="category : ${categories}">
+            <div class="pos-admin-row pos-category-row" th:each="category, position : ${categories}">
                 <form data-pos-admin-form th:action="@{/menus/categories/{id}(id=${category.id})}" method="post">
-                    <input type="hidden" name="campId" th:value="${camp.id}">
                     <input name="name" th:value="${category.name}" aria-label="카테고리 이름" maxlength="60" required>
                     <button type="submit" class="secondary">저장</button>
                 </form>
+                <div class="pos-category-move" aria-label="카테고리 순서 변경">
+                    <form data-pos-admin-form th:action="@{/menus/categories/{id}/move(id=${category.id})}" method="post">
+                        <input type="hidden" name="direction" value="-1">
+                        <button type="submit" class="secondary" th:disabled="${position.first}"
+                                th:aria-label="${category.name + ' 위로 이동'}">↑</button>
+                    </form>
+                    <form data-pos-admin-form th:action="@{/menus/categories/{id}/move(id=${category.id})}" method="post">
+                        <input type="hidden" name="direction" value="1">
+                        <button type="submit" class="secondary" th:disabled="${position.last}"
+                                th:aria-label="${category.name + ' 아래로 이동'}">↓</button>
+                    </form>
+                </div>
                 <form data-pos-admin-form th:action="@{/menus/categories/{id}/delete(id=${category.id})}"
                       method="post" onsubmit="return confirm('카테고리와 포함된 모든 메뉴를 삭제할까요?')">
-                    <input type="hidden" name="campId" th:value="${camp.id}">
                     <button type="submit" class="pos-admin-delete">삭제</button>
                 </form>
             </div>
@@ -45,7 +55,6 @@
         <p th:if="${#lists.isEmpty(categories)}">카테고리를 먼저 추가해주세요.</p>
         <form class="pos-admin-create pos-product-create" data-pos-admin-form
               th:if="${!#lists.isEmpty(categories)}" th:action="@{/menus}" method="post">
-            <input type="hidden" name="campId" th:value="${camp.id}">
             <input type="hidden" name="categoryId" class="pos-product-create-category">
             <label>상품 이름 <input name="name" maxlength="80" placeholder="예: 컵라면" required></label>
             <label>가격 (원) <input type="number" name="price" min="0" max="2147483647"
@@ -60,7 +69,6 @@
             </div>
             <form class="pos-reorder-form" data-pos-admin-form
                   th:action="@{/menus/categories/{id}/menus/reorder(id=${group.category.id})}" method="post">
-                <input type="hidden" name="campId" th:value="${camp.id}">
             </form>
             <div class="pos-admin-list" data-admin-reorder-list="menus">
                 <div class="pos-admin-row pos-product-row" th:each="menu : ${group.menus}"
@@ -68,7 +76,6 @@
                     <button type="button" class="pos-product-grip"
                             th:attr="aria-label=${menu.name + ' 순서 이동. 드래그하거나 방향키로 이동'}">⠿</button>
                     <form data-pos-admin-form th:action="@{/menus/{id}(id=${menu.id})}" method="post">
-                        <input type="hidden" name="campId" th:value="${camp.id}">
                         <input name="name" th:value="${menu.name}" aria-label="상품 이름" maxlength="80" required>
                         <input type="number" name="price" th:value="${menu.price}" aria-label="가격 (원)"
                                min="0" max="2147483647" required>
@@ -78,15 +85,8 @@
                         </select>
                         <button type="submit" class="secondary">저장</button>
                     </form>
-                    <form data-pos-admin-form th:action="@{/menus/{id}/camp(id=${menu.id})}" method="post">
-                        <input type="hidden" name="campId" th:value="${camp.id}">
-                        <input type="hidden" name="selected" th:value="${!menu.selected}">
-                        <button type="submit" class="secondary"
-                                th:text="${menu.selected} ? '사용 중' : '미사용'">사용 중</button>
-                    </form>
                     <form data-pos-admin-form th:action="@{/menus/{id}/delete(id=${menu.id})}" method="post"
                           onsubmit="return confirm('이 상품을 모든 캠프에서 삭제할까요? 과거 주문 기록은 유지됩니다.')">
-                        <input type="hidden" name="campId" th:value="${camp.id}">
                         <button type="submit" class="pos-admin-delete">삭제</button>
                     </form>
                 </div>
@@ -101,7 +101,6 @@
         </header>
         <p class="pos-admin-message" role="alert" hidden></p>
         <form class="pos-admin-create" data-pos-admin-form th:action="@{/menus/options}" method="post">
-            <input type="hidden" name="campId" th:value="${camp.id}">
             <label>옵션 이름 <input name="name" maxlength="50" placeholder="예: 샷 추가" required></label>
             <label>추가 금액 (원) <input type="number" name="additionalPrice" min="0" max="2147483647"
                                        placeholder="예: 500" required></label>
@@ -110,7 +109,6 @@
         <div class="pos-admin-list">
             <div class="pos-admin-row" th:each="option : ${sharedOptions}">
                 <form data-pos-admin-form th:action="@{/menus/options/{id}(id=${option.id})}" method="post">
-                    <input type="hidden" name="campId" th:value="${camp.id}">
                     <input name="name" th:value="${option.name}" aria-label="옵션 이름" maxlength="50" required>
                     <input type="number" name="additionalPrice" th:value="${option.additionalPrice}"
                            aria-label="추가 금액 (원)" min="0" max="2147483647" required>
@@ -118,7 +116,6 @@
                 </form>
                 <form data-pos-admin-form th:action="@{/menus/options/{id}/delete(id=${option.id})}" method="post"
                       onsubmit="return confirm('이 옵션을 삭제할까요? 기존 주문 기록은 유지됩니다.')">
-                    <input type="hidden" name="campId" th:value="${camp.id}">
                     <button type="submit" class="pos-admin-delete">삭제</button>
                 </form>
             </div>

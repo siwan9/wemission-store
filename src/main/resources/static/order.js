@@ -1,4 +1,5 @@
 const cart = new Map();
+const confirmedShortages = new Set();
 const orderForm = document.querySelector('.order-form');
 const cartItems = document.querySelector('.cart-items');
 const cartEmpty = document.querySelector('.cart-empty');
@@ -6,10 +7,27 @@ const cartAvailability = document.querySelector('.cart-availability');
 const orderButton = document.querySelector('.place-order-button');
 const shortcut = document.querySelector('.cart-shortcut');
 const registerPage = document.querySelector('.register-page');
+const acceptingOrders = registerPage.dataset.acceptingOrders === 'true';
 const editBanner = document.querySelector('.cart-edit-banner');
 const editDifference = document.querySelector('.cart-edit-difference');
 const cartHelp = document.querySelector('.cart-help');
 const paymentField = document.querySelector('.cart-payment-method');
+const immediatePickupField = document.querySelector('.cart-immediate-pickup');
+const immediatePickupCheckbox = immediatePickupField.querySelector('input');
+const memoToggle = document.querySelector('.cart-memo-toggle');
+const memoPanel = document.querySelector('.cart-memo-panel');
+const memoInput = memoPanel.querySelector('textarea');
+memoToggle.addEventListener('click', () => {
+    memoPanel.hidden = !memoPanel.hidden;
+    memoToggle.setAttribute('aria-expanded', String(!memoPanel.hidden));
+    if (!memoPanel.hidden) memoInput.focus();
+});
+memoInput.addEventListener('input', () => memoToggle.classList.toggle('has-memo', Boolean(memoInput.value.trim())));
+let immediatePickupPreferred = localStorage.getItem('immediatePickupPreferred') === 'true';
+immediatePickupCheckbox.addEventListener('change', () => {
+    immediatePickupPreferred = immediatePickupCheckbox.checked;
+    localStorage.setItem('immediatePickupPreferred', String(immediatePickupPreferred));
+});
 const historyPanel = document.querySelector('.register-history');
 const historyOpenButton = document.querySelector('.register-history-open');
 const historyCloseButton = document.querySelector('.register-history-close');
@@ -30,8 +48,10 @@ let swapFirst = null;
 let swapPending = false;
 let editingOrder = null;
 let savedCart = null;
+let savedMemo = null;
 let selectedCartKey = null;
 let menuSearchQuery = '';
+let menuSearchOpen = false;
 let optionPageIndex = 0;
 const formatWon = amount => amount.toLocaleString('ko-KR') + '원';
 const normalizeMenuSearchText = value => value.normalize('NFKC').replace(/\s+/g, '').toLocaleLowerCase('ko-KR');
@@ -50,12 +70,31 @@ function selectCategory(id, panel = document.querySelector('.register-menu-panel
         button.classList.toggle('is-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
     });
-    if (!menuSearchQuery) panel.querySelectorAll('.register-menu-group').forEach(group => {
+    const activeButton = buttons.find(button => button.dataset.categoryId === id);
+    if (activeButton && !menuSearchOpen) {
+        const tabs = activeButton.parentElement;
+        const tabBounds = tabs.getBoundingClientRect();
+        const buttonBounds = activeButton.getBoundingClientRect();
+        tabs.scrollBy({
+            left: buttonBounds.left - tabBounds.left - (tabBounds.width - buttonBounds.width) / 2,
+            behavior: 'smooth'
+        });
+    }
+    if (!menuSearchOpen) panel.querySelectorAll('.register-menu-group').forEach(group => {
         group.hidden = group.dataset.categoryId !== id;
     });
 }
 
+function setMenuSearchOpen(open, panel = document.querySelector('.register-menu-panel')) {
+    menuSearchOpen = open;
+    if (!open) menuSearchQuery = '';
+    applyMenuSearch(panel);
+    if (open) panel.querySelector('#menu-search').focus();
+    else panel.querySelector('.register-menu-search-open').focus();
+}
+
 function applyMenuSearch(panel = document.querySelector('.register-menu-panel')) {
+    panel.classList.toggle('is-searching', menuSearchOpen);
     const query = normalizeMenuSearchText(menuSearchQuery);
     const input = panel.querySelector('#menu-search');
     if (input.value !== menuSearchQuery) input.value = menuSearchQuery;
@@ -68,15 +107,21 @@ function applyMenuSearch(panel = document.querySelector('.register-menu-panel'))
             menu.closest('.pos-menu-card').hidden = !matches;
             if (matches) groupCount++;
         });
-        group.hidden = query ? groupCount === 0 : group.dataset.categoryId !== selectedCategoryId;
+        group.hidden = menuSearchOpen
+            ? Boolean(query) && groupCount === 0
+            : group.dataset.categoryId !== selectedCategoryId;
         visibleCount += groupCount;
     });
     const result = panel.querySelector('.register-menu-search-result');
-    result.hidden = !query;
+    result.hidden = !query || !menuSearchOpen;
     result.textContent = visibleCount === 0 ? '검색 결과가 없습니다.' : `${visibleCount}개 메뉴를 찾았습니다.`;
     panel.querySelector('.register-menu-search-clear').hidden = !query;
-    panel.querySelector('.register-categories').hidden = Boolean(query)
+    panel.querySelector('.register-categories').hidden = menuSearchOpen
         || !panel.querySelector('.register-category');
+    panel.querySelector('.register-menu-search').hidden = !menuSearchOpen;
+    const openButton = panel.querySelector('.register-menu-search-open');
+    openButton.hidden = menuSearchOpen;
+    openButton.setAttribute('aria-expanded', String(menuSearchOpen));
     const empty = panel.querySelector('.register-menu-empty');
     if (empty) empty.hidden = Boolean(query);
 }
@@ -119,10 +164,23 @@ document.addEventListener('input', event => {
 });
 
 document.addEventListener('click', event => {
+    if (event.target.closest('.register-menu-search-open')) {
+        setMenuSearchOpen(true);
+        return;
+    }
+    if (event.target.closest('.register-menu-search-back')) {
+        setMenuSearchOpen(false);
+        return;
+    }
     if (!event.target.closest('.register-menu-search-clear')) return;
     menuSearchQuery = '';
     applyMenuSearch();
     document.querySelector('#menu-search').focus();
+});
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menuSearchOpen
+        && event.target.closest('.register-menu-search')) setMenuSearchOpen(false);
 });
 
 document.addEventListener('click', event => {
@@ -176,6 +234,29 @@ function sortedCartEntries() {
         .map((menu, index) => [menu.dataset.menuId, index]));
     return [...cart].sort((left, right) =>
         (menuOrder.get(left[1].menuId) ?? Infinity) - (menuOrder.get(right[1].menuId) ?? Infinity));
+}
+
+function cartMenuQuantity(menuId) {
+    return [...cart.values()].filter(item => item.menuId === menuId)
+        .reduce((total, item) => total + item.quantity, 0);
+}
+
+function shortageMenuIds() {
+    return [...new Set([...cart.values()].map(item => item.menuId))].filter(menuId => {
+        const menu = document.querySelector(`.register-menu-item[data-menu-id="${menuId}"]`);
+        return menu?.dataset.stockManaged === 'true'
+            && cartMenuQuantity(menuId) > Number(menu.dataset.stockQuantity);
+    });
+}
+
+function confirmStockShortage(menuId, nextQuantity) {
+    const menu = document.querySelector(`.register-menu-item[data-menu-id="${menuId}"]`);
+    if (menu?.dataset.stockManaged !== 'true'
+        || nextQuantity <= Number(menu.dataset.stockQuantity)
+        || confirmedShortages.has(menuId)) return true;
+    if (!confirm('재고 개수가 부족합니다. 그래도 주문하시겠습니까?')) return false;
+    confirmedShortages.add(menuId);
+    return true;
 }
 
 function renderCart() {
@@ -234,6 +315,7 @@ function renderCart() {
         increase.disabled = item.quantity === 99;
         increase.setAttribute('aria-label', itemLabel(item) + ' 수량 늘리기');
         increase.addEventListener('click', () => {
+            if (!confirmStockShortage(item.menuId, cartMenuQuantity(item.menuId) + 1)) return;
             item.quantity++;
             renderCart();
         });
@@ -271,8 +353,15 @@ function renderCart() {
     const unavailableInCart = sortedItems.some(([, item]) =>
         !item.lineId && (!availableMenus.has(item.menuId)
             || item.optionIds.some(id => !availableOptions.has(id))));
-    cartAvailability.hidden = !unavailableInCart;
+    const unconfirmedStock = shortageMenuIds().some(menuId => !confirmedShortages.has(menuId));
+    cartAvailability.hidden = !unavailableInCart && !unconfirmedStock;
+    cartAvailability.textContent = unconfirmedStock
+        ? '재고가 부족한 메뉴가 있습니다. 주문할 때 확인해주세요.'
+        : '판매할 수 없는 메뉴나 삭제된 옵션을 선택 내역에서 제거해주세요.';
     orderButton.disabled = cart.size === 0 || unavailableInCart;
+    immediatePickupCheckbox.disabled = Boolean(editingOrder);
+    immediatePickupCheckbox.checked = immediatePickupPreferred;
+    immediatePickupField.classList.toggle('is-unavailable', Boolean(editingOrder));
     editDifference.hidden = !editingOrder;
     if (editingOrder) {
         const difference = total - BigInt(editingOrder.originalTotal);
@@ -308,6 +397,7 @@ function bindPosMenuItems() {
             }
             if (menu.dataset.menuAvailable !== 'true') return;
             const id = menu.dataset.menuId;
+            if (!confirmStockShortage(id, cartMenuQuantity(id) + 1)) return;
             const key = JSON.stringify([id, []]);
             const existing = cart.get(key);
             if (existing) {
@@ -451,6 +541,7 @@ function showOptionEditor(option = null) {
 }
 
 function setEditMode(active) {
+    if (!acceptingOrders && !active) return;
     if (!active && swapMode) setSwapMode(false);
     editMode = active;
     registerPage.classList.toggle('is-edit-mode', active);
@@ -471,6 +562,10 @@ function setEditMode(active) {
 }
 
 editToggle.addEventListener('click', () => setEditMode(!editMode));
+if (!acceptingOrders) {
+    setEditMode(true);
+    editToggle.hidden = true;
+}
 
 function resetSwapSelection() {
     document.querySelectorAll('.is-swap-first').forEach(element => {
@@ -566,7 +661,10 @@ document.addEventListener('click', event => {
 
 async function reloadAdminPanels() {
     const current = document.querySelector('.pos-admin-panels');
-    const response = await fetch(current.dataset.refreshUrl, { credentials: 'same-origin' });
+    const response = await fetch(current.dataset.refreshUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store'
+    });
     if (!response.ok) throw new Error('편집 목록을 다시 가져오지 못했습니다.');
     const nextPage = new DOMParser().parseFromString(await response.text(), 'text/html');
     const next = nextPage.querySelector('.pos-admin-panels');
@@ -701,7 +799,10 @@ function openAdminDialog(name, categoryId = selectedCategoryId) {
 
 async function refreshAdminPanels(dialogName, categoryId) {
     const current = document.querySelector('.pos-admin-panels');
-    const response = await fetch(current.dataset.refreshUrl, { credentials: 'same-origin' });
+    const response = await fetch(current.dataset.refreshUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store'
+    });
     if (!response.ok) throw new Error('관리 목록을 다시 가져오지 못했습니다.');
     const nextPage = new DOMParser().parseFromString(await response.text(), 'text/html');
     const next = nextPage.querySelector('.pos-admin-panels');
@@ -739,8 +840,8 @@ async function submitAdminForm(form, body = new FormData(form)) {
         const error = resultPage.querySelector('.selection-alert');
         if (error) throw new Error(error.textContent.trim());
         if (form.matches('.pos-product-create')) selectedCategoryId = categoryId;
-        await refreshOrderMenus(true);
         await refreshAdminPanels(dialogName, categoryId);
+        await refreshOrderMenus(true);
     } catch (error) {
         message.textContent = error.message || '변경 사항을 저장하지 못했습니다.';
         message.hidden = false;
@@ -850,6 +951,7 @@ async function refreshOrderMenus(force = false) {
     try {
         const response = await fetch(current.dataset.refreshUrl, {
             credentials: 'same-origin',
+            cache: 'no-store',
             headers: { Accept: 'text/html' }
         });
         if (!response.ok) throw new Error('메뉴 목록을 가져오지 못했습니다.');
@@ -907,6 +1009,8 @@ shortcut.querySelector('.cart-shortcut-open').addEventListener('click', () => {
 
 document.querySelector('.cart-clear').addEventListener('click', () => {
     cart.clear();
+    memoInput.value = '';
+    memoToggle.classList.remove('has-memo');
     renderCart();
 });
 
@@ -914,12 +1018,20 @@ document.querySelectorAll('.register-edit-order').forEach(button => {
     button.addEventListener('click', () => {
         if ((editingOrder || cart.size > 0)
                 && !confirm('현재 장바구니 내용을 선택한 주문으로 바꿀까요?')) return;
-        if (!editingOrder) savedCart = new Map(cart);
+        if (!editingOrder) {
+            savedCart = new Map(cart);
+            savedMemo = memoInput.value;
+        }
         editingOrder = {
             originalTotal: button.dataset.originalTotal
         };
+        confirmedShortages.clear();
         cart.clear();
         const order = button.closest('.register-order');
+        memoInput.value = order.dataset.memo || '';
+        memoToggle.classList.toggle('has-memo', Boolean(memoInput.value.trim()));
+        memoPanel.hidden = !memoInput.value;
+        memoToggle.setAttribute('aria-expanded', String(!memoPanel.hidden));
         order.querySelectorAll('.register-order-item').forEach(line => {
             const optionIds = line.dataset.optionIds
                 ? line.dataset.optionIds.split(',') : [];
@@ -965,7 +1077,13 @@ editBanner.querySelector('.cart-edit-cancel').addEventListener('click', () => {
     cart.clear();
     for (const [key, item] of savedCart || []) cart.set(key, item);
     savedCart = null;
+    memoInput.value = savedMemo || '';
+    savedMemo = null;
+    memoToggle.classList.toggle('has-memo', Boolean(memoInput.value.trim()));
+    memoPanel.hidden = !memoInput.value;
+    memoToggle.setAttribute('aria-expanded', String(!memoPanel.hidden));
     editingOrder = null;
+    confirmedShortages.clear();
     orderForm.action = placeAction;
     orderButton.textContent = '주문하기';
     paymentField.hidden = false;
@@ -976,10 +1094,18 @@ editBanner.querySelector('.cart-edit-cancel').addEventListener('click', () => {
 });
 
 orderForm.addEventListener('submit', event => {
-    if (orderButton.disabled || cart.size === 0) {
+    if (!acceptingOrders || orderButton.disabled || cart.size === 0) {
         event.preventDefault();
         return;
     }
+    const shortages = shortageMenuIds();
+    for (const menuId of shortages) {
+        if (!confirmStockShortage(menuId, cartMenuQuantity(menuId))) {
+            event.preventDefault();
+            return;
+        }
+    }
+    orderForm.elements.allowInsufficientStock.value = String(shortages.length > 0);
     sortedCartEntries().map(([, item]) => item).forEach((item, index) => {
         function appendItemField(name, value) {
             const input = document.createElement('input');
@@ -1007,8 +1133,53 @@ document.querySelectorAll('.register-order').forEach(order => {
     });
 });
 
+function printReceiptInPos(receiptUrl, copies) {
+    document.querySelector('.receipt-print-frame')?.remove();
+    const url = new URL(receiptUrl, window.location.href);
+    url.searchParams.set('copies', copies);
+    url.searchParams.set('autoPrint', 'true');
+    const printFrame = document.createElement('iframe');
+    printFrame.className = 'receipt-print-frame';
+    printFrame.title = '주문 영수증 인쇄';
+    printFrame.src = url.toString();
+    document.body.append(printFrame);
+}
+
+document.querySelectorAll('.register-order-reprint').forEach(button => {
+    button.addEventListener('click', () => {
+        const savedCopies = localStorage.getItem('receiptCopies');
+        printReceiptInPos(button.dataset.receiptUrl,
+            /^[1-5]$/.test(savedCopies || '') ? savedCopies : '1');
+    });
+});
+
 const selectedOrder = document.querySelector('.register-history').dataset.selectedOrder;
 if (selectedOrder) document.querySelectorAll('.register-order').forEach(order => {
     if (order.dataset.orderId === selectedOrder) order.open = true;
 });
 if (selectedOrder) setHistoryDrawer(true);
+
+const orderCompleteDialog = document.querySelector('.order-complete-dialog');
+if (orderCompleteDialog) {
+    const printChoices = [...orderCompleteDialog.querySelectorAll('input[name="printReceipt"]')];
+    const copies = orderCompleteDialog.querySelector('.order-complete-copies select');
+    const confirm = orderCompleteDialog.querySelector('.order-complete-confirm');
+    const savedCopies = localStorage.getItem('receiptCopies');
+    if (savedCopies === '0') printChoices.find(choice => choice.value === 'false').checked = true;
+    else if (/^[1-5]$/.test(savedCopies || '')) copies.value = savedCopies;
+
+    const updatePrintChoice = () => {
+        const willPrint = printChoices.find(choice => choice.checked).value === 'true';
+        copies.disabled = !willPrint;
+        confirm.textContent = willPrint ? '영수증 출력' : '완료';
+    };
+    printChoices.forEach(choice => choice.addEventListener('change', updatePrintChoice));
+    updatePrintChoice();
+    confirm.addEventListener('click', () => {
+        const willPrint = printChoices.find(choice => choice.checked).value === 'true';
+        localStorage.setItem('receiptCopies', willPrint ? copies.value : '0');
+        orderCompleteDialog.close();
+        if (willPrint) printReceiptInPos(orderCompleteDialog.dataset.receiptUrl, copies.value);
+    });
+    orderCompleteDialog.showModal();
+}

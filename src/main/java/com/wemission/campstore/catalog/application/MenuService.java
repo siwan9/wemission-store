@@ -1,6 +1,7 @@
 package com.wemission.campstore.catalog.application;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +24,10 @@ public class MenuService {
 	}
 
 	public record MenuItem(long id, String name, int price, boolean active,
-						   long categoryId, boolean selected) {
+		long categoryId, boolean stockManaged, int stockQuantity) {
+		public MenuItem(long id, String name, int price, boolean active, long categoryId) {
+			this(id, name, price, active, categoryId, false, 0);
+		}
 	}
 
 	public record MenuGroup(Category category, List<MenuItem> menus) {
@@ -99,16 +103,16 @@ public class MenuService {
 	}
 
 	public List<Category> categories() {
-		return jdbc.query("select id, name from menu_category where deleted = false order by sort_order, id",
+		return jdbc.query("select id, name from menu_category "
+			+ "where deleted = false order by sort_order, id",
 			(rs, row) -> new Category(rs.getLong("id"), rs.getString("name")));
 	}
 
-	public List<MenuGroup> groupsForCamp(long campId) {
+	public List<MenuGroup> groups() {
 		List<MenuItem> items = jdbc.query("select m.id, m.name, m.price, m.active, m.category_id, "
-				+ "(cm.menu_id is not null) as selected from menu m "
-				+ "left join camp_menu cm on cm.menu_id = m.id and cm.camp_id = ? "
+				+ "m.stock_managed, m.stock_quantity from menu m "
 				+ "where m.deleted = false order by m.category_id, m.sort_order, m.id",
-			this::mapMenu, campId);
+			this::mapMenu);
 		return group(items, false);
 	}
 
@@ -126,11 +130,9 @@ public class MenuService {
 
 	private List<MenuItem> querySessionMenus(long sessionId, boolean onlyActive) {
 		return jdbc.query("select m.id, m.name, m.price, m.active, m.category_id, "
-				+ "true as selected from menu m "
-				+ "join camp_menu cm on cm.menu_id = m.id "
-				+ "join camp_round r on r.camp_id = cm.camp_id "
-				+ "join business_session bs on bs.round_id = r.id "
-				+ "where bs.id = ? and m.deleted = false "
+				+ "m.stock_managed, m.stock_quantity from menu m "
+				+ "where exists (select 1 from business_session where id = ?) "
+				+ "and m.deleted = false "
 				+ (onlyActive ? "and m.active = true " : "")
 				+ "order by m.category_id, m.sort_order, m.id",
 			this::mapMenu, sessionId);
@@ -165,32 +167,41 @@ public class MenuService {
 	}
 
 	@Transactional
+	public void moveCategory(long categoryId, int direction) {
+		if (direction != -1 && direction != 1)
+			throw new IllegalArgumentException("이동 방향을 확인해주세요.");
+		List<Long> current = jdbc.query("select id from menu_category "
+				+ "where deleted = false order by sort_order, id for update",
+			(rs, row) -> rs.getLong("id"));
+		int index = current.indexOf(categoryId);
+		if (index < 0)
+			throw new IllegalArgumentException("카테고리를 찾을 수 없습니다.");
+		int target = index + direction;
+		if (target < 0 || target >= current.size())
+			return;
+		List<Long> moved = new ArrayList<>(current);
+		Collections.swap(moved, index, target);
+		reorder("menu_category", current, moved);
+	}
+
+	@Transactional
 	public void deleteCategory(long categoryId) {
 		if (jdbc.update("update menu_category set deleted = true "
 			+ "where id = ? and deleted = false", categoryId) == 0)
 			throw new IllegalArgumentException("카테고리를 찾을 수 없습니다.");
 		jdbc.update("update menu set deleted = true, active = false "
 			+ "where category_id = ? and deleted = false", categoryId);
-		jdbc.update("delete from camp_menu where menu_id in "
-			+ "(select id from menu where category_id = ?)", categoryId);
 	}
 
 	@Transactional
-	public void add(String name, int price, long categoryId, long campId) {
-		add(name, price, categoryId, campId, List.of());
-	}
-
-	@Transactional
-	public void add(String name, int price, long categoryId, long campId, List<OptionDraft> options) {
+	public void add(String name, int price, long categoryId, List<OptionDraft> options) {
 		checkCategory(categoryId);
-		checkCamp(campId);
 		if (options.size() > 10)
 			throw new IllegalArgumentException("메뉴 옵션은 최대 10개까지 만들 수 있습니다.");
 		long menuId = jdbc.queryForObject(
 			"insert into menu (name, price, category_id, sort_order) values (?, ?, ?, "
 				+ "(select coalesce(max(sort_order), 0) + 1 from menu where category_id = ?)) returning id",
 			Long.class, validName(name), validPrice(price), categoryId, categoryId);
-		jdbc.update("insert into camp_menu (camp_id, menu_id) values (?, ?)", campId, menuId);
 		for (OptionDraft option : options)
 			addOption(menuId, option.name(), option.additionalPrice());
 	}
@@ -281,20 +292,6 @@ public class MenuService {
 		if (jdbc.update("update menu set deleted = true, active = false "
 			+ "where id = ? and deleted = false", id) == 0)
 			throw new IllegalArgumentException("메뉴를 찾을 수 없습니다.");
-		jdbc.update("delete from camp_menu where menu_id = ?", id);
-	}
-
-	@Transactional
-	public void setCampMenu(long campId, long menuId, boolean selected) {
-		checkCamp(campId);
-		if (jdbc.queryForObject("select count(*) from menu where id = ? and deleted = false",
-			Integer.class, menuId) == 0)
-			throw new IllegalArgumentException("메뉴를 찾을 수 없습니다.");
-		if (selected)
-			jdbc.update("insert into camp_menu (camp_id, menu_id) values (?, ?) "
-				+ "on conflict (camp_id, menu_id) do nothing", campId, menuId);
-		else
-			jdbc.update("delete from camp_menu where camp_id = ? and menu_id = ?", campId, menuId);
 	}
 
 	private List<MenuGroup> group(List<MenuItem> items, boolean omitEmpty) {
@@ -319,7 +316,8 @@ public class MenuService {
 
 	private MenuItem mapMenu(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
 		return new MenuItem(rs.getLong("id"), rs.getString("name"), rs.getInt("price"),
-			rs.getBoolean("active"), rs.getLong("category_id"), rs.getBoolean("selected"));
+			rs.getBoolean("active"), rs.getLong("category_id"),
+			rs.getBoolean("stock_managed"), rs.getInt("stock_quantity"));
 	}
 
 	private void checkCategory(long categoryId) {
@@ -338,11 +336,6 @@ public class MenuService {
 		if (name == null || name.isBlank() || name.trim().length() > 50)
 			throw new IllegalArgumentException("옵션 이름은 1~50자로 입력해주세요.");
 		return name.trim();
-	}
-
-	private void checkCamp(long campId) {
-		if (jdbc.queryForObject("select count(*) from camp where id = ?", Integer.class, campId) == 0)
-			throw new IllegalArgumentException("캠프를 찾을 수 없습니다.");
 	}
 
 	private String validCategoryName(String name) {

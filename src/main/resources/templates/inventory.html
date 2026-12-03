@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>재고 관리 | 위미션 매점</title>
+    <script src="/workspace-embed.js"></script>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/inventory.js?v=20261203-inventory-ui" defer></script>
+</head>
+<body>
+<main class="inventory-page">
+    <nav th:replace="~{fragments/navigation :: topbar}"></nav>
+    <header class="pages-heading">
+        <div>
+            <p class="eyebrow">INVENTORY</p>
+            <h1>재고 관리</h1>
+            <p>메뉴별 재고 관리 여부를 정하고, 입고와 차감 수량을 기록하세요.</p>
+        </div>
+    </header>
+    <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
+    <p class="selection-alert" role="alert" th:if="${error}" th:text="${error}"></p>
+    <div class="inventory-categories" role="group" aria-label="재고 카테고리">
+        <button type="button" class="is-selected" data-inventory-category="all"
+                aria-pressed="true">전체
+        </button>
+        <button type="button" th:each="category : ${categories}"
+                th:attr="data-inventory-category=${category.id}"
+                th:text="${category.name}" aria-pressed="false">음료
+        </button>
+    </div>
+    <div class="inventory-table" th:if="${!#lists.isEmpty(items)}">
+        <div class="inventory-table-heading" aria-hidden="true">
+            <span>상품명</span>
+            <span>재고 사용</span>
+            <span>재고 수량</span>
+            <span>품절 표시</span>
+        </div>
+        <div class="inventory-item" th:each="item : ${items}"
+             th:attr="data-category-id=${item.categoryId},data-menu-id=${item.menuId}">
+            <div class="inventory-identity">
+                <strong th:text="${item.menuName}">생수</strong>
+                <small th:text="${#numbers.formatInteger(item.price, 1, 'COMMA') + '원'}">1,000원</small>
+                <output class="inventory-row-status" aria-live="polite" hidden></output>
+            </div>
+            <form class="inventory-managed-form" th:action="@{/inventory/{id}/managed(id=${item.menuId})}"
+                  method="post">
+                <label class="inventory-check">
+                    <input type="checkbox" name="managed" value="true" th:checked="${item.managed}"
+                           th:attr="aria-label=${item.menuName + ' 재고 관리'}">
+                    <span class="inventory-check-box" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M4.5 10.5 8.5 14.5 15.5 6.5" stroke="currentColor" stroke-width="2.4"
+                                  stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </span>
+                    <span class="inventory-mobile-label">재고 사용</span>
+                </label>
+            </form>
+            <form class="inventory-quantity-form"
+                  th:action="@{/inventory/{id}/quantity(id=${item.menuId})}" method="post">
+                <input type="hidden" name="expectedQuantity" th:value="${item.quantity}">
+                <label>
+                    <span class="inventory-mobile-label">재고 수량</span>
+                    <span class="inventory-quantity-control">
+                        <input type="number" name="quantity" min="0" max="1000000" required
+                               th:value="${item.quantity}"
+                               th:attr="aria-label=${item.menuName + ' 재고 수량'}">
+                        <span aria-hidden="true">개</span>
+                    </span>
+                </label>
+            </form>
+            <form class="inventory-sold-out-form"
+                  th:action="@{/inventory/{id}/sold-out(id=${item.menuId})}" method="post">
+                <label class="inventory-switch">
+                    <input type="checkbox" name="soldOut" value="true" th:checked="${!item.active}"
+                           th:attr="aria-label=${item.menuName + ' 품절 표시'}">
+                    <span class="inventory-switch-track" aria-hidden="true"></span>
+                    <span class="inventory-mobile-label">품절 표시</span>
+                </label>
+            </form>
+        </div>
+    </div>
+    <p class="inventory-empty" th:if="${#lists.isEmpty(items)}">등록된 상품이 없습니다. POS 보기 화면의 편집 모드에서 상품을 추가해주세요.</p>
+    <p class="inventory-empty inventory-filter-empty" hidden>이 카테고리에는 상품이 없습니다.</p>
+
+</main>
+</body>
+</html>

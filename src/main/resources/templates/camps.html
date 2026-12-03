@@ -6,6 +6,8 @@
     <title>영업 선택 | 위미션 매점</title>
     <script src="/workspace-embed.js"></script>
     <link rel="stylesheet" href="/style.css">
+    <script src="/camps.js" defer></script>
+    <script src="/toast.js" defer></script>
 </head>
 <body>
 <main class="selection-main">
@@ -17,18 +19,56 @@
             <p>캠프를 펼치면 차수별 영업 상태를 한눈에 확인할 수 있습니다.</p>
         </div>
     </header>
-    <p class="selection-alert" role="alert" th:if="${message}" th:text="${message}"></p>
+    <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
     <div class="active-session-notice" th:if="${activeSessionId != null}">
         <span>진행 중인 영업을 마감하면 다른 영업을 시작할 수 있습니다.</span>
         <a th:href="@{/sessions/{id}/orders(id=${activeSessionId})}">진행 중인 영업 보기 →</a>
     </div>
 
-    <section class="setup-card camp-create">
+    <form class="camp-receipt-account" id="receipt-account"
+          th:action="@{/camps/receipt-account}" method="post">
+        <div class="camp-receipt-account-title">
+            <strong>기본 영수증 계좌 정보</strong>
+        </div>
+        <label>은행
+            <input name="bank" maxlength="60" placeholder="예: 국민은행"
+                   th:value="${receiptAccount.bank}">
+        </label>
+        <label>계좌번호
+            <input name="accountNumber" maxlength="80" placeholder="예: 123456-78-901234"
+                   th:value="${receiptAccount.accountNumber}">
+        </label>
+        <label>예금주
+            <input name="holder" maxlength="60" placeholder="예: 위미션"
+                   th:value="${receiptAccount.holder}">
+        </label>
+        <button type="submit">저장</button>
+    </form>
+    <p class="receipt-account-required" th:if="${!receiptAccountReady}">
+        영업을 시작하려면 기본 영수증 계좌 정보를 입력하고 저장해주세요.
+    </p>
+
+    <div class="camp-list-heading">
+        <div>
+            <p class="eyebrow">CAMP LIST</p>
+            <h2>캠프 목록</h2>
+        </div>
+        <div class="camp-list-actions">
+            <button type="button" class="camp-create-open" aria-haspopup="dialog"
+                    aria-controls="camp-create-dialog">+ 캠프 생성
+            </button>
+        </div>
+    </div>
+    <p class="camp-empty" th:if="${#lists.isEmpty(campGroups)}">아직 캠프가 없습니다. 캠프 생성 버튼으로 첫 캠프를 만들어주세요.</p>
+
+    <dialog class="setup-card camp-create camp-create-dialog" id="camp-create-dialog"
+            aria-labelledby="camp-create-title">
         <div class="camp-create-heading">
             <div>
                 <p class="eyebrow">NEW CAMP</p>
-                <h2>새 캠프 만들기</h2>
+                <h2 id="camp-create-title">새 캠프 만들기</h2>
             </div>
+            <button type="button" class="camp-create-close" aria-label="닫기">×</button>
             <p>연도와 계절만 선택하면 차수와 영업이 자동으로 준비됩니다.</p>
         </div>
         <form th:action="@{/camps}" method="post" class="camp-create-form">
@@ -50,23 +90,14 @@
             <button type="submit">캠프 만들기 <span aria-hidden="true">→</span></button>
         </form>
         <small>1~3차 캠프와 각 차수의 1~3일차 영업이 함께 생성됩니다.</small>
-    </section>
-
-    <div class="camp-list-heading">
-        <div>
-            <p class="eyebrow">CAMP LIST</p>
-            <h2>캠프 목록</h2>
-        </div>
-        <span th:text="${#lists.size(campGroups) + '개 연도'}">1개 연도</span>
-    </div>
-    <p class="camp-empty" th:if="${#lists.isEmpty(campGroups)}">아직 캠프가 없습니다. 위에서 첫 캠프를 만들어주세요.</p>
+    </dialog>
     <section class="camp-year-group" th:each="group : ${campGroups}">
         <div class="year-heading">
             <h2 th:text="${group.year == null ? '기타 기록' : group.year + '년'}">2026년</h2>
-            <span th:text="${#lists.size(group.camps) + '개 캠프'}">2개 캠프</span>
         </div>
         <details class="camp-overview" th:each="view : ${group.camps}"
-                 th:id="${'camp-' + view.camp.id}">
+                 th:id="${'camp-' + view.camp.id}"
+                 th:attr="open=${view.active ? 'open' : null}">
             <summary class="camp-toggle">
                 <span class="camp-toggle-title">
                     <strong th:text="${view.camp.name}">2026년 겨울 캠프</strong>
@@ -147,8 +178,8 @@
                                   th:action="@{/sessions/{id}/start(id=${day.id})}"
                                   method="post">
                                 <button type="submit" class="day-action"
-                                        th:disabled="${activeSessionId != null}"
-                                        th:title="${activeSessionId != null} ? '진행 중인 영업을 마감한 뒤 시작할 수 있습니다' : '영업 시작'">
+                                        th:disabled="${activeSessionId != null or !receiptAccountReady}"
+                                        th:title="${!receiptAccountReady ? '기본 영수증 계좌 정보를 먼저 입력해주세요' : (activeSessionId != null ? '진행 중인 영업을 마감한 뒤 시작할 수 있습니다' : '영업 시작')}">
                                     영업 시작
                                 </button>
                             </form>
@@ -171,12 +202,5 @@
         </details>
     </section>
 </main>
-<script>
-    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (target) {
-        const camp = target.closest('.camp-overview');
-        if (camp) camp.open = true;
-    }
-</script>
 </body>
 </html>

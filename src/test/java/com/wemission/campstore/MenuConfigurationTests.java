@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,8 +39,13 @@ class MenuConfigurationTests {
 	@PersistenceContext
 	EntityManager em;
 
+	@BeforeEach
+	void setReceiptAccount() {
+		camps.updateReceiptAccount("국민은행", "123-456", "위미션");
+	}
+
 	@Test
-	void categoryAndCampSelectionControlOrderableMenus() {
+	void sharedMenusAppearInEveryBusinessSessionAndPastOrderKeepsItsSnapshot() {
 		long summer = camps.createCamp(2026, CampService.Season.SUMMER);
 		long winter = camps.createCamp(2026, CampService.Season.WINTER);
 		long summerSession = camps.startSession(camps.sessions(camps.rounds(summer).get(0).id()).get(0).id());
@@ -49,22 +55,24 @@ class MenuConfigurationTests {
 		long categoryId = menus.categories().stream()
 			.filter(category -> category.name().equals("테스트 음료"))
 			.findFirst().orElseThrow().id();
-		menus.add("테스트 차", 1800, categoryId, summer);
-		long menuId = menus.groupsForCamp(summer).stream()
+		menus.add("테스트 차", 1800, categoryId, List.of());
+		long menuId = menus.groups().stream()
 			.filter(group -> group.category().id() == categoryId)
 			.flatMap(group -> group.menus().stream())
 			.findFirst().orElseThrow().id();
 
 		assertTrue(menus.forSession(summerSession).stream().anyMatch(menu -> menu.id() == menuId));
-		assertFalse(menus.forSession(winterSession).stream().anyMatch(menu -> menu.id() == menuId));
-		assertEquals(1, orders.place(UUID.randomUUID(), summerSession, Map.of(menuId, 1)));
-
-		menus.setCampMenu(winter, menuId, true);
 		assertTrue(menus.forSession(winterSession).stream().anyMatch(menu -> menu.id() == menuId));
-		menus.setCampMenu(summer, menuId, false);
-		assertFalse(menus.forSession(summerSession).stream().anyMatch(menu -> menu.id() == menuId));
-		assertThrows(IllegalArgumentException.class,
-			() -> orders.place(UUID.randomUUID(), summerSession, Map.of(menuId, 1)));
+		UUID orderId = UUID.randomUUID();
+		assertEquals(1, orders.place(orderId, summerSession, Map.of(menuId, 1)));
+		menus.update(menuId, "테스트 차 변경", 2200, categoryId);
+		assertEquals("테스트 차", jdbc.queryForObject(
+			"select name from sale_line where sale_id = ?", String.class, orderId.toString()));
+		assertEquals(1800, jdbc.queryForObject(
+			"select price from sale_line where sale_id = ?", Integer.class, orderId.toString()));
+
+		assertTrue(menus.forSession(summerSession).stream().anyMatch(menu -> menu.id() == menuId));
+		assertTrue(menus.forSession(winterSession).stream().anyMatch(menu -> menu.id() == menuId));
 		camps.closeSession(summerSession);
 		assertEquals(winterSession, camps.startSession(winterSession));
 	}
@@ -77,8 +85,8 @@ class MenuConfigurationTests {
 		long categoryId = menus.categories().stream()
 			.filter(category -> category.name().equals("삭제 테스트 카테고리"))
 			.findFirst().orElseThrow().id();
-		menus.add("삭제 테스트 메뉴", 1900, categoryId, campId);
-		long menuId = menus.groupsForCamp(campId).stream()
+		menus.add("삭제 테스트 메뉴", 1900, categoryId, List.of());
+		long menuId = menus.groups().stream()
 			.filter(group -> group.category().id() == categoryId)
 			.flatMap(group -> group.menus().stream())
 			.findFirst().orElseThrow().id();
@@ -90,10 +98,8 @@ class MenuConfigurationTests {
 		menus.deleteCategory(categoryId);
 		assertFalse(menus.categories().stream().anyMatch(category -> category.id() == categoryId));
 		assertFalse(menus.forSession(sessionId).stream().anyMatch(menu -> menu.id() == menuId));
-		assertFalse(menus.groupsForCamp(campId).stream()
+		assertFalse(menus.groups().stream()
 			.flatMap(group -> group.menus().stream()).anyMatch(menu -> menu.id() == menuId));
-		assertEquals(0, jdbc.queryForObject("select count(*) from camp_menu where menu_id = ?",
-			Integer.class, menuId));
 		assertEquals("삭제 테스트 메뉴", jdbc.queryForObject(
 			"select name from sale_line where sale_id = ? and menu_id = ?",
 			String.class, orderId.toString(), menuId));
@@ -123,10 +129,6 @@ class MenuConfigurationTests {
 		assertTrue(menus.groupsForSession(sessionId).stream()
 			.flatMap(group -> group.menus().stream())
 			.anyMatch(menu -> menu.id() == menuId && !menu.active()));
-		menus.setCampMenu(campId, menuId, false);
-		assertFalse(menus.groupsForSession(sessionId).stream()
-			.flatMap(group -> group.menus().stream()).anyMatch(menu -> menu.id() == menuId));
-		menus.setCampMenu(campId, menuId, true);
 		assertTrue(menus.toggle(menuId));
 		assertTrue(menus.forSession(sessionId).stream().anyMatch(menu -> menu.id() == menuId));
 	}
@@ -139,9 +141,9 @@ class MenuConfigurationTests {
 		long secondCategory = menus.categories().stream()
 			.filter(category -> category.name().equals("순서 교환 카테고리"))
 			.findFirst().orElseThrow().id();
-		menus.add("첫 번째 교환 상품", 1000, firstCategory, campId);
-		menus.add("두 번째 교환 상품", 2000, secondCategory, campId);
-		var products = menus.groupsForCamp(campId).stream()
+		menus.add("첫 번째 교환 상품", 1000, firstCategory, List.of());
+		menus.add("두 번째 교환 상품", 2000, secondCategory, List.of());
+		var products = menus.groups().stream()
 			.flatMap(group -> group.menus().stream()).toList();
 		long firstProduct = products.stream().filter(menu -> menu.name().equals("첫 번째 교환 상품"))
 			.findFirst().orElseThrow().id();
@@ -150,7 +152,7 @@ class MenuConfigurationTests {
 
 		menus.swapMenus(firstProduct, secondProduct);
 
-		var moved = menus.groupsForCamp(campId).stream()
+		var moved = menus.groups().stream()
 			.flatMap(group -> group.menus().stream()).toList();
 		assertEquals(secondCategory, moved.stream().filter(menu -> menu.id() == firstProduct)
 			.findFirst().orElseThrow().categoryId());
@@ -241,9 +243,9 @@ class MenuConfigurationTests {
 			.filter(category -> category.name().equals("음료")).findFirst().orElseThrow().id();
 		long snacks = menus.categories().stream()
 			.filter(category -> category.name().equals("간식")).findFirst().orElseThrow().id();
-		menus.add("차", 1500, drinks, campId);
-		menus.add("주스", 2000, drinks, campId);
-		List<MenuService.MenuItem> drinkMenus = menus.groupsForCamp(campId).stream()
+		menus.add("차", 1500, drinks, List.of());
+		menus.add("주스", 2000, drinks, List.of());
+		List<MenuService.MenuItem> drinkMenus = menus.groups().stream()
 			.filter(group -> group.category().id() == drinks).findFirst().orElseThrow().menus();
 		long tea = drinkMenus.get(0).id();
 		long juice = drinkMenus.get(1).id();
@@ -254,16 +256,20 @@ class MenuConfigurationTests {
 		categoryOrder.add(categoryOrder.indexOf(drinks), snacks);
 		menus.reorderCategories(categoryOrder);
 		assertEquals(categoryOrder, menus.categories().stream().map(MenuService.Category::id).toList());
+		menus.moveCategory(drinks, -1);
+		assertTrue(menus.categories().stream().map(MenuService.Category::id).toList()
+			.indexOf(drinks) < menus.categories().stream().map(MenuService.Category::id).toList()
+			.indexOf(snacks));
 
 		menus.reorderMenus(drinks, List.of(juice, tea));
-		assertEquals(List.of(juice, tea), menus.groupsForCamp(campId).stream()
+		assertEquals(List.of(juice, tea), menus.groups().stream()
 			.filter(group -> group.category().id() == drinks).findFirst().orElseThrow()
 			.menus().stream().map(MenuService.MenuItem::id).toList());
 		assertEquals(List.of(juice, tea), menus.forSession(sessionId).stream()
 			.filter(menu -> menu.categoryId() == drinks).map(MenuService.MenuItem::id).toList());
 
 		menus.update(juice, "주스", 2000, snacks);
-		assertEquals(juice, menus.groupsForCamp(campId).stream()
+		assertEquals(juice, menus.groups().stream()
 			.filter(group -> group.category().id() == snacks).findFirst().orElseThrow()
 			.menus().get(0).id());
 		assertThrows(IllegalArgumentException.class, () -> menus.reorderMenus(drinks, List.of(juice)));

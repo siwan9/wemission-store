@@ -3,14 +3,15 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>주문 받기 | 위미션 매점</title>
+    <title>POS 보기 | 위미션 매점</title>
     <script src="/workspace-embed.js"></script>
     <link rel="stylesheet" href="/style.css">
-    <script src="/order.js" defer></script>
+    <script src="/order.js?v=20261203-inline-print" defer></script>
     <script src="/toast.js" defer></script>
 </head>
 <body>
-<main class="register-page pos-page">
+<main class="register-page pos-page" th:classappend="${!acceptingOrders} ? ' is-inactive' : ''"
+      th:attr="data-accepting-orders=${acceptingOrders}">
     <nav th:replace="~{fragments/navigation :: topbar}"></nav>
     <aside class="pos-rail" aria-label="운영 메뉴">
         <div class="pos-rail-heading">
@@ -18,16 +19,18 @@
             <strong>캠프 매점</strong>
         </div>
         <p class="pos-rail-label">판매</p>
-        <a class="is-current" href="/workspace?tab=order" aria-current="page">주문 받기</a>
+        <a class="is-current" href="/workspace?tab=order" aria-current="page">POS 보기</a>
+        <a href="/workspace?tab=history">주문 내역</a>
         <a href="/workspace?tab=camps">캠프 · 영업 선택</a>
         <a href="/workspace?tab=sales">매출 확인</a>
+        <a href="/workspace?tab=inventory">재고 관리</a>
         <p class="pos-rail-label">현장 화면</p>
         <a href="/workspace?tab=kitchen">조리 화면</a>
         <a href="/workspace?tab=display">번호 안내</a>
         <div class="pos-rail-session">
-            <span>현재 영업</span>
-            <strong th:text="${camp.name + ' · ' + round.name}">겨울 캠프 · 1차</strong>
-            <small th:text="${businessSession.dayNumber + '일차'}">1일차</small>
+            <span th:text="${acceptingOrders} ? '현재 영업' : '메뉴 편집'">현재 영업</span>
+            <strong th:text="${acceptingOrders ? camp.name + ' · ' + round.name : '공통 메뉴'}">겨울 캠프 · 1차</strong>
+            <small th:text="${acceptingOrders ? businessSession.dayNumber + '일차' : '영업 없음'}">1일차</small>
         </div>
         <form class="pos-rail-logout" th:action="@{/logout}" method="post">
             <button type="submit">로그아웃</button>
@@ -36,37 +39,38 @@
     <div class="pos-workspace">
         <header class="register-heading">
             <div class="pos-session-meta">
-                <span><small>캠프</small><strong th:text="${camp.name}">겨울 캠프</strong></span>
-                <span><small>영업</small><strong th:text="${round.name + ' · ' + businessSession.dayNumber + '일차'}">1차 · 1일차</strong></span>
-                <span><small>날짜</small><strong th:text="${businessSession.date}">2026-12-02</strong></span>
+                <span><small>메뉴</small><strong th:text="${acceptingOrders ? camp.name : '공통 메뉴'}">겨울 캠프</strong></span>
+                <span><small>영업</small><strong
+                        th:text="${acceptingOrders ? round.name + ' · ' + businessSession.dayNumber + '일차' : '영업 없음 · 메뉴 준비'}">1차 · 1일차</strong></span>
+                <span><small>날짜</small><strong
+                        th:text="${acceptingOrders ? businessSession.date : '—'}">2026-12-02</strong></span>
             </div>
             <div class="pos-heading-actions">
                 <button type="button" class="pos-edit-toggle" aria-pressed="false">편집 모드</button>
                 <button type="button" class="register-history-open" aria-controls="order-history"
+                        th:hidden="${!acceptingOrders}"
                         aria-expanded="false">주문 목록 <span th:text="${#lists.size(orders)}">0</span></button>
                 <form class="close-business-form" id="close-business-form"
+                      th:if="${acceptingOrders}"
                       th:action="@{/sessions/{id}/close(id=${businessSession.id})}"
                       method="post" onsubmit="return confirm('영업을 마감하면 주문을 더 받을 수 없습니다. 마감할까요?')">
                     <button type="submit" class="secondary">영업 마감</button>
                 </form>
             </div>
         </header>
+        <div class="pos-inactive-notice" th:if="${!acceptingOrders}">
+            <div>
+                <strong>영업 중이 아니어도 메뉴를 준비할 수 있습니다.</strong>
+                <p>공통 상품·카테고리·옵션을 편집하세요. 주문은 영업을 시작한 뒤 받을 수 있습니다.</p>
+            </div>
+            <a href="/camps" class="secondary">영업 시작</a>
+        </div>
         <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
 
         <div class="register-layout">
             <div class="register-main">
                 <section class="register-menu-panel" id="order-menu" th:fragment="menuPanel"
                          th:attr="data-refresh-url=@{/sessions/{id}/menus/fragment(id=${businessSession.id})}">
-                    <div class="register-menu-search" role="search">
-                        <label for="menu-search">메뉴 이름 검색</label>
-                        <div class="register-menu-search-field">
-                            <input id="menu-search" type="search" placeholder="메뉴 이름을 입력하세요"
-                                   autocomplete="off" aria-controls="order-menu">
-                            <button type="button" class="register-menu-search-clear" aria-label="검색어 지우기" hidden>×
-                            </button>
-                        </div>
-                        <p class="register-menu-search-result" role="status" hidden></p>
-                    </div>
                     <div class="pos-menu-body">
                         <div class="pos-category-bar">
                             <nav class="register-categories" aria-label="메뉴 카테고리">
@@ -77,35 +81,64 @@
                                         th:text="${group.category.name}">음료
                                 </button>
                             </nav>
+                            <div class="register-menu-search" id="pos-menu-search" role="search" hidden>
+                                <button type="button" class="register-menu-search-back"
+                                        aria-label="카테고리로 돌아가기">←
+                                </button>
+                                <label for="menu-search">메뉴 이름 검색</label>
+                                <div class="register-menu-search-field">
+                                    <input id="menu-search" type="search" placeholder="메뉴 이름 검색"
+                                           autocomplete="off" aria-controls="order-menu">
+                                    <button type="button" class="register-menu-search-clear"
+                                            aria-label="검색어 지우기" hidden>×
+                                    </button>
+                                </div>
+                                <p class="register-menu-search-result" role="status" hidden></p>
+                            </div>
+                            <button type="button" class="register-menu-search-open" aria-label="메뉴 검색 열기"
+                                    aria-controls="pos-menu-search" aria-expanded="false">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" aria-hidden="true">
+                                    <circle cx="10.8" cy="10.8" r="6.3"/>
+                                    <path d="m15.4 15.4 4.3 4.3"/>
+                                </svg>
+                            </button>
                             <button type="button" class="pos-category-manage pos-admin-open pos-edit-only"
                                     data-admin-target="categories"
                                     aria-label="카테고리 추가 및 편집">+ 카테고리
                             </button>
                         </div>
                         <div class="pos-menu-results">
-                            <p class="register-menu-empty" th:if="${!hasOrderMenus}">판매할 상품이 없습니다. 편집 모드에서 상품을 추가해주세요.</p>
+                            <p class="register-menu-empty" th:if="${!hasOrderMenus}">등록된 상품이 없습니다. 편집 모드에서 상품을
+                                추가해주세요.</p>
                             <section class="register-menu-group" th:each="group, groupStat : ${menuGroups}"
                                      th:attr="data-category-id=${group.category.id}" th:hidden="${!groupStat.first}">
                                 <div class="register-menu-grid">
                                     <div class="pos-menu-card" th:each="menu : ${group.menus}">
                                         <button type="button" class="register-menu-item"
-                                                th:classappend="${!menu.active ? ' is-sold-out' : ''}"
-                                                th:attr="data-menu-id=${menu.id},data-menu-name=${menu.name},data-menu-price=${menu.price},data-menu-available=${menu.active},data-category-id=${group.category.id}">
+                                                th:classappend="${!menu.active ? ' is-sold-out' : (menu.stockManaged and menu.stockQuantity <= 10 ? ' is-low-stock' : '')}"
+                                                th:attr="data-menu-id=${menu.id},data-menu-name=${menu.name},data-menu-price=${menu.price},data-menu-available=${menu.active},data-category-id=${group.category.id},data-stock-managed=${menu.stockManaged},data-stock-quantity=${menu.stockQuantity}">
                                             <span class="register-menu-selected-count" hidden></span>
                                             <strong th:text="${menu.name}">생수</strong>
-                                            <span class="register-sold-out" th:if="${!menu.active}">품절</span>
-                                            <span class="register-menu-price"
-                                                  th:text="${#numbers.formatInteger(menu.price, 1, 'COMMA') + '원'}">1,000원</span>
+                                            <span class="register-sold-out"
+                                                  th:if="${!menu.active}">품절</span>
+                                            <span class="register-menu-footer">
+                                                <span class="register-menu-price"
+                                                      th:text="${#numbers.formatInteger(menu.price, 1, 'COMMA') + '원'}">1,000원</span>
+                                                <small class="register-menu-stock"
+                                                       th:if="${menu.stockManaged}"
+                                                       th:text="${'재고 ' + menu.stockQuantity + '개'}">재고 3개</small>
+                                            </span>
                                         </button>
                                         <form class="pos-menu-delete pos-edit-only" data-pos-direct-form
                                               th:action="@{/menus/{id}/delete(id=${menu.id})}" method="post"
-                                              onsubmit="return confirm('이 상품을 모든 캠프에서 삭제할까요? 과거 주문 기록은 유지됩니다.')">
-                                            <input type="hidden" name="campId" th:value="${camp.id}">
+                                              onsubmit="return confirm('이 상품을 삭제할까요? 과거 주문 기록은 유지됩니다.')">
                                             <button type="submit" th:attr="aria-label=${menu.name + ' 삭제'}">×</button>
                                         </form>
                                     </div>
                                     <button type="button" class="pos-menu-add pos-edit-only"
-                                            th:attr="data-category-id=${group.category.id}">+ 상품 추가</button>
+                                            th:attr="data-category-id=${group.category.id}">+ 상품 추가
+                                    </button>
                                 </div>
                             </section>
                         </div>
@@ -114,9 +147,11 @@
                         <div class="pos-option-heading">
                             <strong>옵션 추가</strong>
                             <div class="pos-option-pagination" aria-label="옵션 페이지">
-                                <button type="button" class="pos-option-page-prev" aria-label="이전 옵션 페이지" disabled>‹</button>
+                                <button type="button" class="pos-option-page-prev" aria-label="이전 옵션 페이지" disabled>‹
+                                </button>
                                 <output class="pos-option-page" aria-live="polite">1/1</output>
-                                <button type="button" class="pos-option-page-next" aria-label="다음 옵션 페이지" disabled>›</button>
+                                <button type="button" class="pos-option-page-next" aria-label="다음 옵션 페이지" disabled>›
+                                </button>
                             </div>
                         </div>
                         <div class="pos-option-list">
@@ -137,7 +172,6 @@
                                 <form class="pos-option-delete pos-edit-only" data-pos-direct-form
                                       th:action="@{/menus/options/{id}/delete(id=${option.id})}" method="post"
                                       onsubmit="return confirm('이 옵션을 삭제할까요? 기존 주문 기록은 유지됩니다.')">
-                                    <input type="hidden" name="campId" th:value="${camp.id}">
                                     <button type="submit" th:attr="aria-label=${option.name + ' 삭제'}">×</button>
                                 </form>
                             </div>
@@ -154,7 +188,12 @@
                     </div>
                     <div class="register-section-heading">
                         <h2>선택한 메뉴</h2>
-                        <button type="button" class="cart-clear">전체 삭제</button>
+                        <div class="cart-heading-actions">
+                            <button type="button" class="cart-memo-toggle" aria-expanded="false"
+                                    aria-controls="cart-memo-panel">메모
+                            </button>
+                            <button type="button" class="cart-clear">전체 삭제</button>
+                        </div>
                     </div>
                     <p class="cart-empty">메뉴 카드를 눌러 주문에 담으세요.</p>
                     <div class="cart-items" aria-live="polite"></div>
@@ -162,9 +201,14 @@
                     <form class="order-form" th:action="@{/sessions/{id}/orders(id=${businessSession.id})}"
                           method="post">
                         <input type="hidden" name="token" th:value="${token}">
+                        <input type="hidden" name="allowInsufficientStock" value="false">
+                        <div class="cart-memo-panel" id="cart-memo-panel" hidden>
+                            <label for="cart-memo">주문 메모</label>
+                            <textarea id="cart-memo" name="memo" maxlength="500" rows="2"
+                                      placeholder="예: 포장해서 전달해주세요"></textarea>
+                        </div>
                         <div class="cart-total">총 주문 금액 <strong id="total">0원</strong></div>
                         <fieldset class="cart-payment-method">
-                            <legend>결제 방법</legend>
                             <div class="cart-payment-options">
                                 <label>
                                     <input type="radio" name="paymentMethod" value="ACCOUNT_TRANSFER" checked required>
@@ -176,6 +220,12 @@
                                 </label>
                             </div>
                         </fieldset>
+                        <div class="cart-fulfillment">
+                            <label class="cart-immediate-pickup">
+                                <input type="checkbox" name="immediatePickup" value="true">
+                                <span class="cart-immediate-pickup-text"><strong>즉시 수령</strong></span>
+                            </label>
+                        </div>
                         <p class="cart-edit-difference" aria-live="polite" hidden></p>
                         <button type="submit" class="place-order-button" disabled>주문하기</button>
                     </form>
@@ -192,13 +242,14 @@
                     <p class="pos-edit-message" role="alert" hidden></p>
                     <p class="pos-edit-placeholder">왼쪽의 상품이나 옵션을 누르면 여기에서 정보를 수정할 수 있습니다. + 칸으로 새 항목을 추가하세요.</p>
                     <form class="pos-inline-menu-form" data-pos-inline-form th:action="@{/menus}" method="post" hidden>
-                        <input type="hidden" name="campId" th:value="${camp.id}">
                         <label>상품 이름 <input name="name" maxlength="80" placeholder="예: 컵라면" required></label>
-                        <label>가격 (원) <input type="number" name="price" min="0" max="2147483647" placeholder="예: 2500" required></label>
+                        <label>가격 (원) <input type="number" name="price" min="0" max="2147483647" placeholder="예: 2500"
+                                             required></label>
                         <label>카테고리
                             <select name="categoryId" required>
                                 <option th:each="category : ${categories}" th:value="${category.id}"
-                                        th:text="${category.name}">음료</option>
+                                        th:text="${category.name}">음료
+                                </option>
                             </select>
                         </label>
                         <button type="submit" class="pos-inline-save">저장</button>
@@ -206,10 +257,9 @@
                     </form>
                     <form class="pos-inline-option-form" data-pos-inline-form th:action="@{/menus/options}"
                           method="post" hidden>
-                        <input type="hidden" name="campId" th:value="${camp.id}">
                         <label>옵션 이름 <input name="name" maxlength="50" placeholder="예: 샷 추가" required></label>
                         <label>추가 금액 (원) <input type="number" name="additionalPrice" min="0"
-                                                 max="2147483647" placeholder="예: 500" required></label>
+                                                max="2147483647" placeholder="예: 500" required></label>
                         <button type="submit" class="pos-inline-save">저장</button>
                     </form>
                 </section>
@@ -225,7 +275,8 @@
                     </div>
                 </div>
                 <p th:if="${#lists.isEmpty(orders)}">조리 중이거나 조리 완료된 주문이 없습니다.</p>
-                <details class="register-order" th:each="order : ${orders}" th:attr="data-order-id=${order.id}">
+                <details class="register-order" th:each="order : ${orders}"
+                         th:attr="data-order-id=${order.id},data-memo=${order.memo}">
                     <summary>
                         <span class="register-order-number" th:text="${'#' + order.orderNumber}">#1</span>
                         <time class="order-created-at" th:text="${order.createdAt}">14:30</time>
@@ -237,6 +288,8 @@
                     <div class="register-order-detail">
                         <p class="register-order-payment"
                            th:text="${'결제 방법 · ' + order.paymentMethod.label}">결제 방법 · 계좌이체</p>
+                        <p class="register-order-memo" th:if="${!#strings.isEmpty(order.memo)}"
+                           th:text="${order.memo}">포장해서 전달해주세요</p>
                         <ul>
                             <li class="register-order-item" th:each="item : ${order.items}"
                                 th:attr="data-line-id=${item.lineId},data-menu-id=${item.menuId},data-name=${item.name},data-price=${item.price},data-quantity=${item.quantity},data-option-ids=${item.optionIds}"
@@ -245,7 +298,10 @@
                             </li>
                         </ul>
                         <div th:replace="~{fragments/order-revisions :: history(${order.revisions}, false)}"></div>
-                        <div class="register-order-actions">
+                        <div class="register-order-actions"
+                             th:classappend="${order.status.name() == 'COMPLETED'} ? ' is-completed' : ''">
+                            <button type="button" class="register-order-reprint"
+                                    th:attr="data-receipt-url=@{/sessions/{sessionId}/orders/{orderId}/receipt(sessionId=${businessSession.id},orderId=${order.id})}">영수증 재출력</button>
                             <button type="button" class="register-edit-order"
                                     th:if="${order.status.name() == 'COOKING'}"
                                     th:attr="data-revise-url=@{/sessions/{sessionId}/orders/{orderId}/revise-cart(sessionId=${businessSession.id},orderId=${order.id})},data-original-total=${order.total},data-order-number=${order.orderNumber}">
@@ -263,20 +319,42 @@
                 </details>
             </aside>
         </div>
-        <div class="close-business-mobile-section">
+        <div class="close-business-mobile-section" th:if="${acceptingOrders}">
             <button type="submit" form="close-business-form" class="secondary">영업 마감</button>
         </div>
     </div>
     <div th:replace="~{fragments/order-management :: panels}"></div>
     <button type="button" class="register-history-backdrop" aria-label="주문 목록 닫기"></button>
     <div class="cart-shortcut" hidden>
-        <div class="cart-shortcut-details">
-            <span class="cart-shortcut-count">선택한 메뉴 · 0개</span>
+        <div class="cart-shortcut-details">선택한
+            <span class="cart-shortcut-count"> 메뉴 · 0개</span>
             <span class="cart-shortcut-preview"></span>
         </div>
         <strong class="cart-shortcut-total">0원</strong>
         <button type="button" class="cart-shortcut-open">선택 내역 보기</button>
     </div>
+    <dialog class="order-complete-dialog" th:if="${completedOrderId != null}"
+            aria-labelledby="order-complete-title"
+            th:attr="data-receipt-url=@{/sessions/{sessionId}/orders/{orderId}/receipt(sessionId=${businessSession.id},orderId=${completedOrderId})}">
+        <div class="order-complete-icon" aria-hidden="true">✓</div>
+        <h2 id="order-complete-title" th:text="${'#' + completedOrderNumber + ' 주문 완료'}">#1 주문 완료</h2>
+        <p>영수증 출력 여부와 매수를 확인해주세요.</p>
+        <fieldset class="order-complete-choice">
+            <legend>영수증 출력</legend>
+            <label><input type="radio" name="printReceipt" value="true" checked>출력하기</label>
+            <label><input type="radio" name="printReceipt" value="false">출력 안 함</label>
+        </fieldset>
+        <label class="order-complete-copies">출력 매수
+            <select aria-label="영수증 출력 매수">
+                <option value="1">1장</option>
+                <option value="2">2장</option>
+                <option value="3">3장</option>
+                <option value="4">4장</option>
+                <option value="5">5장</option>
+            </select>
+        </label>
+        <button type="button" class="order-complete-confirm">영수증 출력</button>
+    </dialog>
 </main>
 </body>
 </html>

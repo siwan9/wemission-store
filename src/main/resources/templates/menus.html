@@ -15,45 +15,16 @@
         <div>
             <p class="eyebrow">MENU MANAGEMENT</p>
             <h1>메뉴 관리</h1>
-            <p>카테고리로 메뉴를 정리하고 캠프마다 판매할 메뉴를 선택하세요.</p>
+            <p>카테고리와 상품, 옵션을 모든 영업에서 공통으로 관리하세요.</p>
         </div>
     </header>
     <p class="selection-alert" role="alert" th:if="${message}" th:text="${message}"></p>
-    <div class="active-session-notice"
-         th:if="${activeCampId != null and selectedCamp != null and activeCampId != selectedCamp.id}">
-        <span th:text="${'현재 영업 중인 캠프는 ' + activeCampName + '입니다. 여기에서 추가한 메뉴는 현재 주문 화면에 보이지 않습니다.'}">
-            다른 캠프의 메뉴를 보고 있습니다.
-        </span>
-        <a th:href="@{/menus(campId=${activeCampId})}">영업 중인 캠프 메뉴 보기 →</a>
-    </div>
-    <nav class="menu-mobile-nav" aria-label="메뉴 관리 빠른 이동" th:if="${selectedCamp != null}">
+    <nav class="menu-mobile-nav" aria-label="메뉴 관리 빠른 이동">
         <a href="#menu-categories">카테고리</a>
         <a href="#menu-create">메뉴 추가</a>
         <a href="#menu-options">공통 옵션</a>
         <a href="#menu-catalog">메뉴 목록</a>
     </nav>
-
-    <section class="menu-camp-picker" th:if="${selectedCamp != null}">
-        <span class="menu-section-label">현재 구성</span>
-        <div class="menu-camp-picker-body">
-            <div>
-                <h2 th:text="${selectedCamp.name}">2026년 겨울 캠프</h2>
-                <p>이 캠프에서 사용할 메뉴를 관리하고 있습니다.</p>
-            </div>
-            <form th:action="@{/menus}" method="get">
-                <label for="menu-camp-select">다른 캠프 보기</label>
-                <select id="menu-camp-select" name="campId" onchange="this.form.submit()">
-                    <option th:each="camp : ${camps}" th:value="${camp.id}" th:text="${camp.name}"
-                            th:selected="${camp.id == selectedCamp.id}">2026년 겨울 캠프
-                    </option>
-                </select>
-            </form>
-        </div>
-    </section>
-    <section class="camp-empty" th:if="${selectedCamp == null}">
-        <p>메뉴를 사용할 캠프를 먼저 만들어주세요.</p>
-        <a th:href="@{/camps}">캠프 만들기</a>
-    </section>
 
     <div class="menu-setup-grid">
         <section class="menu-setup-card" id="menu-categories">
@@ -64,8 +35,6 @@
             </div>
             <form class="menu-category-create" data-menu-refresh="categories"
                   th:action="@{/menus/categories}" method="post">
-                <input type="hidden" name="campId" th:if="${selectedCamp != null}"
-                       th:value="${selectedCamp.id}">
                 <label for="category-name">새 카테고리 이름</label>
                 <div>
                     <input id="category-name" name="name" maxlength="60" placeholder="예: 음료" required>
@@ -74,8 +43,6 @@
             </form>
             <form class="menu-reorder-form" data-menu-refresh="categories"
                   th:action="@{/menus/categories/reorder}" method="post">
-                <input type="hidden" name="campId" th:if="${selectedCamp != null}"
-                       th:value="${selectedCamp.id}">
             </form>
             <div class="menu-category-list" data-reorder-list="categories">
                 <div class="menu-category-item" th:each="category : ${categories}"
@@ -93,20 +60,16 @@
                             <form th:id="${'category-save-' + category.id}"
                                   data-menu-refresh="categories"
                                   th:action="@{/menus/categories/{id}(id=${category.id})}" method="post">
-                                <input type="hidden" name="campId" th:if="${selectedCamp != null}"
-                                       th:value="${selectedCamp.id}">
                                 <label>카테고리 이름
                                     <input name="name" th:value="${category.name}" maxlength="60" required>
                                 </label>
                             </form>
-                            <p>삭제하면 이 카테고리의 메뉴도 모든 캠프에서 제거됩니다. 과거 주문 기록은 유지됩니다.</p>
+                            <p>삭제하면 이 카테고리의 메뉴도 제거됩니다. 과거 주문 기록은 유지됩니다.</p>
                             <form class="menu-category-delete" th:id="${'category-delete-' + category.id}"
                                   data-menu-refresh="categories"
                                   th:action="@{/menus/categories/{id}/delete(id=${category.id})}"
                                   method="post"
                                   onsubmit="return confirm('카테고리와 포함된 메뉴를 모두 삭제할까요?') &amp;&amp; confirm('정말 삭제하시겠습니까? 과거 주문 기록만 유지됩니다.')">
-                                <input type="hidden" name="campId" th:if="${selectedCamp != null}"
-                                       th:value="${selectedCamp.id}">
                             </form>
                             <div class="menu-editor-actions">
                                 <button type="submit" class="menu-delete-button"
@@ -120,17 +83,16 @@
             </div>
         </section>
 
-        <section class="menu-setup-card menu-new-card" id="menu-create" th:if="${selectedCamp != null}">
+        <section class="menu-setup-card menu-new-card" id="menu-create">
             <div class="menu-setup-title">
                 <span class="menu-section-label">02 · NEW MENU</span>
                 <h2>새 메뉴 추가</h2>
-                <p>새 메뉴는 현재 선택한 캠프에 먼저 추가됩니다.</p>
+                <p>추가한 상품은 모든 영업에서 사용할 수 있습니다.</p>
             </div>
             <p th:if="${#lists.isEmpty(categories)}">메뉴를 추가하려면 카테고리를 먼저 만들어주세요.</p>
             <form class="menu-create-form" data-menu-refresh="catalog"
                   th:if="${!#lists.isEmpty(categories)}"
                   th:action="@{/menus}" method="post">
-                <input type="hidden" name="campId" th:value="${selectedCamp.id}">
                 <label>메뉴 이름
                     <input name="name" maxlength="80" placeholder="예: 컵라면" required>
                 </label>
@@ -152,7 +114,7 @@
         </section>
     </div>
 
-    <section class="menu-shared-options menu-setup-card" id="menu-options" th:if="${selectedCamp != null}">
+    <section class="menu-shared-options menu-setup-card" id="menu-options">
         <div class="menu-setup-title">
             <span class="menu-section-label">03 · OPTIONS</span>
             <h2>공통 옵션</h2>
@@ -160,7 +122,6 @@
         </div>
         <form class="menu-shared-option-create" data-menu-refresh="options"
               th:action="@{/menus/options}" method="post">
-            <input type="hidden" name="campId" th:value="${selectedCamp.id}">
             <input name="name" maxlength="50" placeholder="예: 샷 추가" aria-label="옵션 이름" required>
             <input type="number" name="additionalPrice" min="0" max="2147483647"
                    placeholder="추가 금액" aria-label="추가 금액" required>
@@ -171,7 +132,6 @@
             <div class="menu-shared-option" th:each="option : ${sharedOptions}">
                 <form data-menu-refresh="options"
                       th:action="@{/menus/options/{id}(id=${option.id})}" method="post">
-                    <input type="hidden" name="campId" th:value="${selectedCamp.id}">
                     <input name="name" th:value="${option.name}" maxlength="50" aria-label="옵션 이름" required>
                     <input type="number" name="additionalPrice" th:value="${option.additionalPrice}"
                            min="0" max="2147483647" aria-label="추가 금액" required>
@@ -180,20 +140,19 @@
                 <form data-menu-refresh="options"
                       th:action="@{/menus/options/{id}/delete(id=${option.id})}" method="post"
                       onsubmit="return confirm('이 공통 옵션을 삭제할까요? 기존 주문 기록은 유지됩니다.')">
-                    <input type="hidden" name="campId" th:value="${selectedCamp.id}">
                     <button type="submit" class="menu-delete-button">삭제</button>
                 </form>
             </div>
         </div>
     </section>
 
-    <section class="menu-catalog" id="menu-catalog" th:if="${selectedCamp != null}">
+    <section class="menu-catalog" id="menu-catalog">
         <div class="menu-catalog-heading">
             <div>
                 <span class="menu-section-label">04 · CATALOG</span>
                 <h2>카테고리별 메뉴</h2>
             </div>
-            <p>이 캠프에서 사용 중인 메뉴가 주문 화면에 표시됩니다. 품절 메뉴는 선택할 수 없습니다. 메뉴 카드를 길게 눌러 순서를 바꿀 수 있습니다.</p>
+            <p>모든 메뉴가 POS 화면에 표시됩니다. 품절 메뉴는 선택할 수 없습니다. 메뉴 카드를 길게 눌러 순서를 바꿀 수 있습니다.</p>
         </div>
         <div class="menu-catalog-search" role="search">
             <label for="catalog-menu-search">메뉴 이름 검색</label>
@@ -217,12 +176,10 @@
             <form class="menu-reorder-form" data-menu-refresh="catalog"
                   th:action="@{/menus/categories/{id}/menus/reorder(id=${group.category.id})}"
                   method="post">
-                <input type="hidden" name="campId" th:value="${selectedCamp.id}">
             </form>
             <div class="menu-card-grid" data-reorder-list="menus">
                 <article class="menu-card" th:each="menu, menuStat : ${group.menus}"
-                         th:attr="data-menu-id=${menu.id}"
-                         th:classappend="${menu.selected} ? '' : ' menu-card-unselected'">
+                         th:attr="data-menu-id=${menu.id}">
                     <div class="menu-card-body">
                         <span class="menu-card-number"
                               th:text="${#numbers.formatInteger(menuStat.count, 2)}"
@@ -236,23 +193,14 @@
                                     <p th:text="${#numbers.formatInteger(menu.price, 1, 'COMMA') + '원'}">1,000원</p>
                                 </div>
                                 <div class="menu-card-actions">
-                                    <form class="menu-camp-action" data-menu-refresh="card"
-                                          th:action="@{/menus/{id}/camp(id=${menu.id})}" method="post">
-                                        <input type="hidden" name="campId" th:value="${selectedCamp.id}">
-                                        <input type="hidden" name="selected" th:value="${!menu.selected}">
-                                        <button type="submit" th:classappend="${menu.selected} ? ' selected' : ''"
-                                                th:text="${menu.selected} ? '사용 중' : '미사용'">○ 사용 중
-                                        </button>
-                                    </form>
                                     <form class="menu-status-form"
                                           th:action="@{/menus/{id}/toggle(id=${menu.id})}" method="post">
-                                        <input type="hidden" name="campId" th:value="${selectedCamp.id}">
                                         <button type="submit" class="menu-status-button"
                                                 th:classappend="${menu.active} ? ' is-on' : ' is-off'"
                                                 th:attr="data-menu-name=${menu.name}"
                                                 th:aria-pressed="${menu.active}"
                                                 th:aria-label="${menu.name + (menu.active ? ' 품절 처리' : ' 판매 재개')}"
-                                                th:title="${menu.active} ? '모든 캠프에서 품절 처리' : '모든 캠프에서 판매 재개'"
+                                                th:title="${menu.active} ? '품절 처리' : '판매 재개'"
                                                 th:text="${menu.active} ? '판매 가능' : '품절'">판매 가능
                                         </button>
                                     </form>
@@ -276,7 +224,6 @@
                             <form class="menu-card-edit-fields" th:id="${'menu-save-' + menu.id}"
                                   data-menu-refresh="catalog"
                                   th:action="@{/menus/{id}(id=${menu.id})}" method="post">
-                                <input type="hidden" name="campId" th:value="${selectedCamp.id}">
                                 <label>메뉴 이름
                                     <input name="name" th:value="${menu.name}" maxlength="80" required>
                                 </label>
@@ -300,8 +247,7 @@
                     </details>
                     <form class="menu-card-delete" data-menu-refresh="catalog"
                           th:action="@{/menus/{id}/delete(id=${menu.id})}" method="post"
-                          onsubmit="return confirm('메뉴를 모든 캠프에서 삭제할까요? 과거 주문 기록은 유지됩니다.')">
-                        <input type="hidden" name="campId" th:value="${selectedCamp.id}">
+                          onsubmit="return confirm('메뉴를 삭제할까요? 과거 주문 기록은 유지됩니다.')">
                         <button type="submit" th:aria-label="${menu.name + ' 삭제'}" title="메뉴 삭제">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

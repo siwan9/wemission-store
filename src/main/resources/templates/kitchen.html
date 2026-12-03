@@ -18,13 +18,20 @@
         1일차 영업
     </p>
     <p class="flash-toast" role="status" th:if="${message}" th:text="${message}"></p>
-    <p class="kitchen-refresh-status" id="kitchen-refresh-status" role="status">주문을 3초마다 자동 갱신합니다.</p>
+    <div class="polling-controls">
+        <p class="kitchen-refresh-status" id="kitchen-refresh-status" role="status">자동 갱신 중</p>
+        <button type="button" class="polling-retry" id="kitchen-retry" aria-label="주문 목록 새로고침" title="새로고침">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2.3 6.6"/>
+                <path d="M20 4v7h-7"/>
+            </svg>
+        </button>
+    </div>
 
     <div class="kitchen-tabs" role="navigation" aria-label="주문 상태">
         <a th:href="@{/kitchen(status='COOKING')}"
-           th:classappend="${status.name() == 'COOKING'} ? ' selected' : ''">조리 중</a>
-        <a th:href="@{/kitchen(status='COMPLETED')}"
-           th:classappend="${status.name() == 'COMPLETED'} ? ' selected' : ''">조리 완료</a>
+           th:classappend="${status.name() == 'COOKING'} ? ' selected' : ''">조리 중 · 조리 완료</a>
         <a th:href="@{/kitchen(status='PICKED_UP')}"
            th:classappend="${status.name() == 'PICKED_UP'} ? ' selected' : ''">수령 완료</a>
         <a th:href="@{/kitchen(status='CANCELLED')}"
@@ -33,24 +40,28 @@
 
     <div id="kitchen-orders" th:fragment="orderList"
          th:attr="data-session-id=${currentSession == null ? '' : currentSession.id},data-session-label=${currentSession == null ? '진행 중인 영업이 없습니다. 캠프·차수를 선택해 영업을 시작해주세요.' : currentSession.dayNumber + '일차 영업 · ' + currentSession.date},data-status=${status.name()}">
-        <p class="kitchen-empty" th:classappend="${#lists.isEmpty(orders)} ? '' : ' is-hidden'">이 상태의 주문이 없습니다.</p>
+        <p class="kitchen-empty" th:classappend="${#lists.isEmpty(orders)} ? '' : ' is-hidden'">표시할 주문이 없습니다.</p>
         <section class="grid kitchen-grid">
             <article class="kitchen-order-card" th:each="order : ${orders}"
-                     th:classappend="${!#lists.isEmpty(order.revisions)} ? ' is-revised' : ''"
+                     th:classappend="${(order.status.name() == 'COMPLETED' ? ' is-completed' : '') + (!#lists.isEmpty(order.revisions) ? ' is-revised' : '')}"
                      th:attr="data-order-id=${order.id}">
                 <div class="session-heading">
                     <div class="kitchen-order-title">
                         <h2 th:text="${'#' + order.orderNumber}">주문 1</h2>
                         <time class="order-created-at" th:text="${order.createdAt}">14:30</time>
+                        <span class="kitchen-state" th:if="${status.name() == 'COOKING'}"
+                              th:text="${order.status.name() == 'COMPLETED' ? '조리 완료' : '조리 중'}">조리 중</span>
                     </div>
                 </div>
                 <div th:replace="~{fragments/order-revisions :: history(${order.revisions}, true)}"></div>
                 <ul class="order-items">
                     <li th:each="item : ${order.items}" th:text="${item.name + ' ' + item.quantity + '개'}"></li>
                 </ul>
+                <p class="kitchen-order-memo" th:if="${!#strings.isEmpty(order.memo)}"
+                   th:text="${order.memo}">포장해서 전달해주세요</p>
                 <div class="kitchen-order-footer">
                     <p class="kitchen-order-total" th:text="${#numbers.formatInteger(order.total, 1, 'COMMA') + '원'}">1,000원</p>
-                    <div class="kitchen-actions" th:if="${status.name() == 'COOKING'}">
+                    <div class="kitchen-actions" th:if="${order.status.name() == 'COOKING'}">
                         <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
                             <input type="hidden" name="status" value="COMPLETED">
                             <input type="hidden" name="view" value="COOKING">
@@ -66,12 +77,12 @@
                     <div class="kitchen-actions" th:if="${order.status.name() == 'COMPLETED'}">
                         <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
                             <input type="hidden" name="status" value="PICKED_UP">
-                            <input type="hidden" name="view" value="COMPLETED">
+                            <input type="hidden" name="view" value="COOKING">
                             <button type="submit">수령 완료</button>
                         </form>
                         <form th:action="@{/kitchen/orders/{id}/status(id=${order.id})}" method="post">
                             <input type="hidden" name="status" value="COOKING">
-                            <input type="hidden" name="view" value="COMPLETED">
+                            <input type="hidden" name="view" value="COOKING">
                             <button type="submit" class="secondary">조리 중으로 되돌리기</button>
                         </form>
                     </div>

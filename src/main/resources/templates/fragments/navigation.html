@@ -21,12 +21,14 @@
         </div>
         <div class="app-menu-links">
             <p class="app-menu-group-label">판매 관리</p>
-            <a href="/workspace?tab=order" data-nav-route="order"><span>01</span>주문 받기<span aria-hidden="true">›</span></a>
-            <a href="/workspace?tab=camps" data-nav-route="camps"><span>02</span>캠프 · 차수 선택<span aria-hidden="true">›</span></a>
-            <a href="/workspace?tab=sales" data-nav-route="sales"><span>03</span>매출 확인<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=order" data-nav-route="order"><span>01</span>POS 보기<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=history" data-nav-route="history"><span>02</span>주문 내역<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=camps" data-nav-route="camps"><span>03</span>캠프 · 차수 선택<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=sales" data-nav-route="sales"><span>04</span>매출 확인<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=inventory" data-nav-route="inventory"><span>05</span>재고 관리<span aria-hidden="true">›</span></a>
             <p class="app-menu-group-label">현장 화면</p>
-            <a href="/workspace?tab=kitchen" data-nav-route="kitchen"><span>04</span>조리 화면<span aria-hidden="true">›</span></a>
-            <a href="/workspace?tab=display" data-nav-route="display"><span>05</span>번호 안내 화면<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=kitchen" data-nav-route="kitchen"><span>06</span>조리 화면<span aria-hidden="true">›</span></a>
+            <a href="/workspace?tab=display" data-nav-route="display"><span>07</span>번호 안내 화면<span aria-hidden="true">›</span></a>
         </div>
         <form class="app-menu-logout" th:action="@{/logout}" method="post">
             <button type="submit">로그아웃 <span aria-hidden="true">↗</span></button>

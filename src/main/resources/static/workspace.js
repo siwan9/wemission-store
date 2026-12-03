@@ -3,10 +3,15 @@ const workspaceTrigger = document.querySelector('.workspace-menu-trigger');
 const workspaceSidebar = document.querySelector('.workspace-sidebar');
 const workspaceBackdrop = document.querySelector('.workspace-sidebar-backdrop');
 const workspaceFrame = document.querySelector('#workspace-view');
+const topbarToggle = document.querySelector('.workspace-topbar-toggle');
+const topbar = document.querySelector('#workspace-topbar');
 const compactWorkspace = window.matchMedia('(max-width: 799px)');
 const workspaceTabs = [...document.querySelectorAll('.workspace-links a[data-tab]')];
 let sidebarOpen = !compactWorkspace.matches;
 const workspaceClock = document.querySelector('.workspace-clock');
+const printerDialog = document.querySelector('#printer-status-dialog');
+document.querySelector('.workspace-printer-status').addEventListener('click', () => printerDialog.showModal());
+document.querySelector('.printer-status-close').addEventListener('click', () => printerDialog.close());
 const workspaceDateFormat = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short'
 });
@@ -41,6 +46,17 @@ function setSidebar(open, restoreFocus = false) {
     if (!open && restoreFocus) workspaceTrigger.focus();
 }
 
+function setTopbar(open) {
+    workspaceShell.classList.toggle('is-topbar-collapsed', !open);
+    topbarToggle.setAttribute('aria-expanded', String(open));
+    topbarToggle.setAttribute('aria-label', open ? '상단 바 접기' : '상단 바 펼치기');
+    topbar.inert = !open;
+    if (!open && compactWorkspace.matches) setSidebar(false);
+    try { localStorage.setItem('workspaceTopbarOpen', String(open)); } catch (error) { /* Storage may be unavailable. */ }
+}
+
+topbarToggle.addEventListener('click', () => setTopbar(topbarToggle.getAttribute('aria-expanded') !== 'true'));
+
 function selectTab(tab, navigate = true) {
     const selected = workspaceTabs.find(link => link.dataset.tab === tab);
     if (!selected) return;
@@ -60,9 +76,11 @@ function selectTab(tab, navigate = true) {
 
 function tabForPath(path) {
     if (/^\/sessions\/\d+\/orders$/.test(path)) return 'order';
+    if (path === '/order-history' || /^\/sessions\/\d+\/receipts$/.test(path)) return 'history';
     if (/^\/sessions\/\d+\/dashboard$/.test(path) || path === '/sales') return 'sales';
     if (path.startsWith('/camps') || path.startsWith('/rounds')) return 'camps';
     if (path.startsWith('/menus')) return 'menus';
+    if (path.startsWith('/inventory')) return 'inventory';
     if (path.startsWith('/kitchen')) return 'kitchen';
     if (path.startsWith('/display')) return 'display';
     return null;
@@ -110,4 +128,7 @@ window.addEventListener('popstate', () => {
 });
 
 setSidebar(sidebarOpen);
+let savedTopbarOpen = true;
+try { savedTopbarOpen = localStorage.getItem('workspaceTopbarOpen') !== 'false'; } catch (error) { /* Storage may be unavailable. */ }
+setTopbar(savedTopbarOpen);
 selectTab(workspaceShell.dataset.selectedTab, false);

@@ -2,6 +2,7 @@ const kitchenOrders = document.querySelector('#kitchen-orders');
 const kitchenSession = document.querySelector('#kitchen-session');
 const kitchenRefreshStatus = document.querySelector('#kitchen-refresh-status');
 let kitchenRefreshing = false;
+let kitchenManualRefresh = false;
 
 function updateKitchenOrders(next) {
     const grid = kitchenOrders.querySelector('.kitchen-grid');
@@ -38,9 +39,15 @@ function updateKitchenOrders(next) {
 async function refreshKitchen() {
     if (kitchenRefreshing || document.hidden) return;
     kitchenRefreshing = true;
+    if (kitchenManualRefresh) {
+        kitchenRefreshStatus.textContent = '새로고침 중입니다.';
+        kitchenRefreshStatus.classList.remove('is-error');
+    }
     try {
         const status = encodeURIComponent(kitchenOrders.dataset.status);
-        const response = await fetch(`/kitchen/orders/fragment?status=${status}`, { cache: 'no-store' });
+        const response = await fetch(`/kitchen/orders/fragment?status=${status}`, {
+            cache: 'no-store', signal: AbortSignal.timeout(8000)
+        });
         if (!response.ok || !response.headers.get('content-type')?.includes('text/html'))
             throw new Error('주문 목록을 가져오지 못했습니다.');
         const html = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -48,19 +55,26 @@ async function refreshKitchen() {
         if (!next || next.dataset.status !== kitchenOrders.dataset.status)
             throw new Error('주문 목록 형식이 올바르지 않습니다.');
         updateKitchenOrders(next);
-        if (kitchenRefreshStatus.textContent !== '주문을 3초마다 자동 갱신합니다.')
-            kitchenRefreshStatus.textContent = '주문을 3초마다 자동 갱신합니다.';
+        kitchenRefreshStatus.textContent = kitchenManualRefresh
+            ? '새로고침 완료'
+            : '자동 갱신 중';
         kitchenRefreshStatus.classList.remove('is-error');
     } catch (error) {
-        if (kitchenRefreshStatus.textContent !== '연결을 확인 중입니다. 마지막 주문 목록을 표시합니다.')
-            kitchenRefreshStatus.textContent = '연결을 확인 중입니다. 마지막 주문 목록을 표시합니다.';
+        kitchenRefreshStatus.textContent = kitchenManualRefresh
+            ? '새로고침 실패'
+            : '연결 끊김';
         kitchenRefreshStatus.classList.add('is-error');
     } finally {
         kitchenRefreshing = false;
+        kitchenManualRefresh = false;
     }
 }
 
 window.setInterval(refreshKitchen, 3000);
+document.querySelector('#kitchen-retry')?.addEventListener('click', () => {
+    kitchenManualRefresh = true;
+    refreshKitchen();
+});
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refreshKitchen();
 });

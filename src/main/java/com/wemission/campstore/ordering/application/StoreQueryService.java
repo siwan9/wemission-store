@@ -2,6 +2,7 @@ package com.wemission.campstore.ordering.application;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -29,6 +30,19 @@ public class StoreQueryService {
 	public record MenuSales(String name, long quantity, BigDecimal amount) {
 	}
 
+	public record SalesSession(long id, String campName, String roundName, int dayNumber, LocalDate date) {
+		public String label() {
+			return campName + " · " + roundName + " · " + dayNumber + "일차 (" + date + ")";
+		}
+	}
+
+	public record SalesLine(int orderNumber, String createdAt, String paymentMethod,
+		String menuName, int unitPrice, int quantity) {
+		public long amount() {
+			return (long)unitPrice * quantity;
+		}
+	}
+
 	public record HourlySales(String label, String title, long count, BigDecimal amount,
 		int countHeight, int amountHeight) {
 	}
@@ -41,6 +55,61 @@ public class StoreQueryService {
 		List<MenuSales> rows, List<HourlySales> hours) {
 	}
 
+	public record SalesExport(Dashboard dashboard, List<SalesLine> lines) {
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public SalesExport salesExport(long sessionId) {
+		return new SalesExport(dashboard(sessionId), salesLines(sessionId));
+	}
+
+	public List<SalesSession> salesSessions() {
+		@SuppressWarnings("unchecked")
+		List<Object[]> records = em.createNativeQuery(
+			"select bs.id, c.name, r.name, bs.day_number, bs.business_date "
+				+ "from sale s join business_session bs on bs.id = s.session_id "
+				+ "join camp_round r on r.id = bs.round_id join camp c on c.id = r.camp_id "
+				+ "where s.status = 'PICKED_UP' "
+				+ "group by bs.id, c.name, r.name, bs.day_number, bs.business_date "
+				+ "order by bs.business_date desc, bs.id desc")
+			.getResultList();
+		return records.stream()
+			.map(row -> new SalesSession(((Number)row[0]).longValue(), (String)row[1], (String)row[2],
+				((Number)row[3]).intValue(), LocalDate.parse(row[4].toString())))
+			.toList();
+	}
+
+	public List<SalesSession> orderSessions() {
+		@SuppressWarnings("unchecked")
+		List<Object[]> records = em.createNativeQuery(
+			"select bs.id, c.name, r.name, bs.day_number, bs.business_date "
+				+ "from business_session bs "
+				+ "join camp_round r on r.id = bs.round_id join camp c on c.id = r.camp_id "
+				+ "where bs.business_date is not null "
+				+ "order by bs.business_date desc, bs.id desc")
+			.getResultList();
+		return records.stream()
+			.map(row -> new SalesSession(((Number)row[0]).longValue(), (String)row[1], (String)row[2],
+				((Number)row[3]).intValue(), LocalDate.parse(row[4].toString())))
+			.toList();
+	}
+
+	public List<SalesLine> salesLines(long sessionId) {
+		@SuppressWarnings("unchecked")
+		List<Object[]> records = em.createNativeQuery(
+			"select s.order_number, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'), "
+				+ "s.payment_method, l.name, l.price, l.quantity "
+				+ "from sale s join sale_line l on l.sale_id = s.id "
+				+ "where s.session_id = :sessionId and s.status = 'PICKED_UP' "
+				+ "order by s.order_number, l.id")
+			.setParameter("sessionId", sessionId)
+			.getResultList();
+		return records.stream()
+			.map(row -> new SalesLine(((Number)row[0]).intValue(), (String)row[1], (String)row[2],
+				(String)row[3], ((Number)row[4]).intValue(), ((Number)row[5]).intValue()))
+			.toList();
+	}
+
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Dashboard dashboard(long sessionId) {
 		Object[] summary = (Object[])em.createNativeQuery(
@@ -48,12 +117,12 @@ public class StoreQueryService {
 					+ "coalesce(sum(cast(total as numeric)) filter (where payment_method = 'ACCOUNT_TRANSFER'), 0), "
 					+ "coalesce(sum(cast(total as numeric)) filter (where payment_method = 'CASH'), 0), "
 					+ "coalesce(sum(cast(total as numeric)) filter (where payment_method = 'UNSPECIFIED'), 0) "
-					+ "from sale where session_id = :sessionId and status <> 'CANCELLED'")
+					+ "from sale where session_id = :sessionId and status = 'PICKED_UP'")
 			.setParameter("sessionId", sessionId)
 			.getSingleResult();
 		@SuppressWarnings("unchecked")
 		List<Object[]> records = em.createNativeQuery(
-				"select l.name,sum(l.quantity),sum(cast(l.price as numeric)*l.quantity) from sale_line l join sale s on s.id=l.sale_id where s.session_id=:sessionId and s.status <> 'CANCELLED' group by l.name order by sum(l.quantity) desc,l.name")
+				"select l.name,sum(l.quantity),sum(cast(l.price as numeric)*l.quantity) from sale_line l join sale s on s.id=l.sale_id where s.session_id=:sessionId and s.status = 'PICKED_UP' group by l.name order by sum(l.quantity) desc,l.name")
 			.setParameter("sessionId", sessionId)
 			.getResultList();
 		var rows = records.stream()
@@ -72,7 +141,7 @@ public class StoreQueryService {
 		List<Object[]> records = em.createNativeQuery(
 				"select to_char(date_trunc('hour', created_at at time zone 'Asia/Seoul'), 'YYYY-MM-DD HH24:MI'), "
 					+ "count(*), coalesce(sum(cast(total as numeric)), 0) "
-					+ "from sale where session_id = :sessionId and status <> 'CANCELLED' "
+					+ "from sale where session_id = :sessionId and status = 'PICKED_UP' "
 					+ "group by 1 order by 1")
 			.setParameter("sessionId", sessionId)
 			.getResultList();

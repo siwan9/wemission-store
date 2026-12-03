@@ -16,8 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.wemission.campstore.catalog.application.MenuService;
+import com.wemission.campstore.catalog.application.InventoryService;
 import com.wemission.campstore.catalog.domain.Menu;
 import com.wemission.campstore.ordering.domain.PaymentMethod;
+import com.wemission.campstore.ordering.domain.Sale;
 import com.wemission.campstore.ordering.domain.SaleStatus;
 
 @Service
@@ -28,12 +30,15 @@ public class KitchenService {
 	private final CampService camps;
 	private final MenuService menus;
 	private final OrderService orderService;
+	private final InventoryService inventory;
 
-	public KitchenService(JdbcTemplate jdbc, CampService camps, MenuService menus, OrderService orderService) {
+	public KitchenService(JdbcTemplate jdbc, CampService camps, MenuService menus,
+		OrderService orderService, InventoryService inventory) {
 		this.jdbc = jdbc;
 		this.camps = camps;
 		this.menus = menus;
 		this.orderService = orderService;
+		this.inventory = inventory;
 	}
 
 	public record Item(long lineId, long menuId, String name, int price, int quantity, String optionIds) {
@@ -66,12 +71,12 @@ public class KitchenService {
 	}
 
 	public record OrderCard(UUID id, int orderNumber, String createdAt, long total,
-		PaymentMethod paymentMethod, SaleStatus status,
+		PaymentMethod paymentMethod, SaleStatus status, String memo,
 		List<Item> items, Map<Long, Integer> quantities, List<Revision> revisions) {
 	}
 
 	public List<OrderCard> orders(long sessionId, SaleStatus status) {
-		return jdbc.query("select id, order_number, created_at, total, payment_method, status from sale "
+		return jdbc.query("select id, order_number, created_at, total, payment_method, status, memo from sale "
 				+ "where session_id = ? and status = ? order by order_number desc",
 			(rs, row) -> {
 				UUID id = UUID.fromString(rs.getString("id"));
@@ -85,15 +90,9 @@ public class KitchenService {
 					.atZone(ZoneId.of("Asia/Seoul")).format(ORDER_TIME);
 				return new OrderCard(id, rs.getInt("order_number"), createdAt, rs.getLong("total"),
 					PaymentMethod.valueOf(rs.getString("payment_method")),
-					SaleStatus.valueOf(rs.getString("status")), items, quantities, revisions(id));
+					SaleStatus.valueOf(rs.getString("status")), rs.getString("memo"),
+					items, quantities, revisions(id));
 			}, sessionId, status.name());
-	}
-
-	public List<OrderCard> allOrders(long sessionId) {
-		return java.util.Arrays.stream(SaleStatus.values())
-			.flatMap(status -> orders(sessionId, status).stream())
-			.sorted(java.util.Comparator.comparingInt(OrderCard::orderNumber).reversed())
-			.toList();
 	}
 
 	public List<Integer> orderNumbers(long sessionId, SaleStatus status) {
@@ -103,14 +102,18 @@ public class KitchenService {
 
 	@Transactional
 	public void changeStatus(UUID id, SaleStatus next) {
-		if (next == SaleStatus.COOKING)
+		if (next == SaleStatus.COOKING) {
 			lockedOrder(id, SaleStatus.COMPLETED, SaleStatus.CANCELLED);
+			inventory.syncReservation(id, menuQuantities(lines(id)), true);
+		}
 		else if (next == SaleStatus.COMPLETED)
 			lockedOrder(id, SaleStatus.COOKING, SaleStatus.PICKED_UP);
 		else if (next == SaleStatus.PICKED_UP)
 			lockedOrder(id, SaleStatus.COMPLETED);
-		else if (next == SaleStatus.CANCELLED)
+		else if (next == SaleStatus.CANCELLED) {
 			lockedCookingOrder(id);
+			inventory.releaseReservation(id);
+		}
 		jdbc.update("update sale set status = ? where id = ?", next.name(), id.toString());
 	}
 
@@ -118,6 +121,7 @@ public class KitchenService {
 	public void cancelFromSession(UUID id, long sessionId) {
 		if (lockedCookingOrder(id) != sessionId)
 			throw new IllegalArgumentException("해당 영업의 주문이 아닙니다.");
+		inventory.releaseReservation(id);
 		jdbc.update("update sale set status = ? where id = ?",
 			SaleStatus.CANCELLED.name(), id.toString());
 	}
@@ -179,11 +183,24 @@ public class KitchenService {
 		}
 		if (revised.isEmpty())
 			throw new IllegalArgumentException("메뉴를 하나 이상 남겨주세요. 주문 전체를 없애려면 영구 삭제를 사용하세요.");
-		return saveRevision(id, previousTotal, total, before, revised);
+		return saveRevision(id, previousTotal, total, before, revised, false);
 	}
 
 	@Transactional
 	public long reviseCart(UUID id, long sessionId, List<CartItem> cartItems) {
+		String memo = jdbc.queryForObject("select memo from sale where id = ?", String.class, id.toString());
+		return reviseCart(id, sessionId, cartItems, memo);
+	}
+
+	@Transactional
+	public long reviseCart(UUID id, long sessionId, List<CartItem> cartItems, String memo) {
+		return reviseCart(id, sessionId, cartItems, memo, false);
+	}
+
+	@Transactional
+	public long reviseCart(UUID id, long sessionId, List<CartItem> cartItems, String memo,
+		boolean allowInsufficientStock) {
+		String normalizedMemo = Sale.normalizeMemo(memo);
 		if (lockedCookingOrder(id) != sessionId)
 			throw new IllegalArgumentException("해당 영업의 주문이 아닙니다.");
 		if (cartItems.isEmpty() || cartItems.size() > 100)
@@ -226,13 +243,19 @@ public class KitchenService {
 			revised.add(revisedItem);
 			total = Math.addExact(total, Math.multiplyExact((long)revisedItem.price(), quantity));
 		}
-		return saveRevision(id, previousTotal, total, before, revised);
+		long difference = saveRevision(id, previousTotal, total, before, revised, allowInsufficientStock);
+		jdbc.update("update sale set memo = ? where id = ?", normalizedMemo, id.toString());
+		return difference;
 	}
 
 	private long saveRevision(UUID id, long beforeTotal, long afterTotal,
-		List<Item> before, List<Item> after) {
+		List<Item> before, List<Item> after, boolean allowInsufficientStock) {
 		if (itemQuantities(before).equals(itemQuantities(after)))
 			return 0;
+		if (allowInsufficientStock)
+			inventory.syncReservation(id, menuQuantities(after), true);
+		else
+			inventory.syncReservation(id, menuQuantities(after));
 		long difference = Math.subtractExact(afterTotal, beforeTotal);
 		int number = jdbc.queryForObject("select coalesce(max(revision_number), 0) + 1 "
 			+ "from sale_revision where sale_id = ?", Integer.class, id.toString());
@@ -256,6 +279,13 @@ public class KitchenService {
 			counts.merge(new RevisionKey(item.menuId(), item.name(), item.price(),
 				item.optionIds()), item.quantity(), Integer::sum);
 		return counts;
+	}
+
+	private Map<Long, Integer> menuQuantities(List<Item> items) {
+		var quantities = new HashMap<Long, Integer>();
+		for (Item item : items)
+			quantities.merge(item.menuId(), item.quantity(), Math::addExact);
+		return quantities;
 	}
 
 	private void saveSnapshotLines(long revisionId, String stage, List<Item> items) {
@@ -339,6 +369,7 @@ public class KitchenService {
 	@Transactional
 	public void delete(UUID id) {
 		lockedCookingOrder(id);
+		inventory.releaseReservation(id);
 		jdbc.update("delete from sale_line where sale_id = ?", id.toString());
 		jdbc.update("delete from sale where id = ?", id.toString());
 	}
