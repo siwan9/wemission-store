@@ -1,0 +1,19 @@
+name: Redeploy cloudtype at night
+
+on:
+  schedule:
+    # 03:30 Asia/Seoul = 18:30 UTC on the previous day.
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  trigger-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger existing Cloudtype deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-main.yml/dispatches" --field ref=main
